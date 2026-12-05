@@ -88,6 +88,13 @@
   --font-sans: var(--font-qoldau), system-ui, sans-serif;
 }
 
+/* SDU University navy: hero, closing band. Same in both themes, like the campus glass facade. */
+@theme {
+  --color-sdu-navy: #0e2a6b;
+  --color-sdu-navy-deep: #081b4b;
+  --color-sdu-sky: #9fb8ff;
+}
+
 html,
 body {
   background: var(--bg);
