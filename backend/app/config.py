@@ -75,6 +75,7 @@ class Settings(BaseSettings):
     rate_limits_enabled: bool = True
     rate_limit_login_ip_per_minute: int = 60
     rate_limit_login_account_per_minute: int = 10
+    rate_limit_register_per_hour: int = 10
     rate_limit_refresh_per_minute: int = 60
     rate_limit_write_per_hour: int = 120
     rate_limit_message_per_minute: int = 60

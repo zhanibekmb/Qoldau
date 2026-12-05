@@ -15,7 +15,8 @@ from sqlalchemy import select, update
 
 from ..config import Settings, get_settings
 from ..db import SessionLocal, utcnow
-from ..models import EmailOutbox, PasswordResetToken, User
+from ..models import EmailOutbox, EmailVerificationToken, PasswordResetToken, User
+from .email_verification import VERIFY_MARKER, hash_token, issue_verification_token
 
 log = logging.getLogger(__name__)
 LEASE = timedelta(minutes=10)
@@ -101,6 +102,33 @@ def _reset_email_body(row: EmailOutbox, settings: Settings) -> tuple[str | None,
     return row.body.replace(RESET_MARKER, link), token_hash
 
 
+def _portal_link(settings: Settings, page: str, token: str) -> str:
+    portal = urlsplit(settings.email_portal_url)
+    base = portal.path.rsplit("/", 1)[0] if portal.path else ""
+    path = f"{base}/{page}" if base else f"/{page}"
+    return urlunsplit((portal.scheme, portal.netloc, path, urlencode({"token": token}), ""))
+
+
+def _verify_email_body(row: EmailOutbox, settings: Settings) -> tuple[str | None, str | None]:
+    if VERIFY_MARKER not in row.body or not settings.email_portal_url:
+        return None, None
+    with SessionLocal() as db:
+        user = db.get(User, row.user_id) if row.user_id is not None else None
+        if not user or not user.is_active or user.email_verified_at is not None \
+                or user.email.casefold() != row.to.casefold():
+            return None, None
+        token = issue_verification_token(db, user)
+        db.commit()
+    return row.body.replace(VERIFY_MARKER, _portal_link(settings, "verify-email", token)), hash_token(token)
+
+
+def _revoke_verify_token(token_hash: str) -> None:
+    with SessionLocal() as db:
+        db.query(EmailVerificationToken).filter_by(token_hash=token_hash, used_at=None).update(
+            {EmailVerificationToken.used_at: utcnow()}, synchronize_session=False)
+        db.commit()
+
+
 def _revoke_reset_token(token_hash: str) -> None:
     with SessionLocal() as db:
         db.query(PasswordResetToken).filter_by(token_hash=token_hash, used_at=None).update(
@@ -124,6 +152,7 @@ def deliver_job(limit: int = 20) -> None:
         now = utcnow()
         values = dict(status="sent", sent_at=now, last_error=None, next_attempt_at=None, claim_id=None)
         reset_token_hash = None
+        verify_token_hash = None
         if not allowed:
             values.update(status="failed", last_error="recipient_not_approved", sent_at=None)
         else:
@@ -133,11 +162,17 @@ def deliver_job(limit: int = 20) -> None:
                     body, reset_token_hash = _reset_email_body(row, settings)
                     if body is None:
                         raise ValueError("reset_email_unavailable")
+                elif row.kind == "email_verification":
+                    body, verify_token_hash = _verify_email_body(row, settings)
+                    if body is None:
+                        raise ValueError("verify_email_unavailable")
                 _send(row, settings, body) if body is not None else _send(row, settings)
                 values["sent_at"] = utcnow()
             except (OSError, ValueError) as exc:
                 if reset_token_hash:
                     _revoke_reset_token(reset_token_hash)
+                if verify_token_hash:
+                    _revoke_verify_token(verify_token_hash)
                 error, retry = _failure(exc)
                 values.update(status="failed", last_error=error, sent_at=None)
                 if retry and row.attempts < settings.email_max_attempts:

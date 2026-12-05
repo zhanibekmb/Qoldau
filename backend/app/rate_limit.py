@@ -68,6 +68,10 @@ def policy_for(request: Request, settings: Settings) -> Policy | None:
     method, path = request.method, request.url.path.rstrip("/")
     if method == "POST" and path == "/api/v1/auth/login":
         return Policy("login-ip", settings.rate_limit_login_ip_per_minute, 60, by_ip=True)
+    if method == "POST" and path == "/api/v1/auth/register":
+        return Policy("register-ip", settings.rate_limit_register_per_hour, 3600, by_ip=True)
+    if method == "POST" and path == "/api/v1/auth/verify-email":
+        return Policy("verify-email-ip", settings.rate_limit_login_ip_per_minute, 60, by_ip=True)
     if method == "POST" and path == "/api/v1/auth/refresh":
         return Policy("refresh", settings.rate_limit_refresh_per_minute, 60, by_ip=True)
     if method == "POST" and path == "/api/v1/auth/change-password":

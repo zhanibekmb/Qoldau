@@ -3,7 +3,7 @@ import re
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, PlainSerializer, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, PlainSerializer, field_validator, model_validator
 
 UTCDateTime = Annotated[datetime, PlainSerializer(lambda d: d.isoformat() + "Z" if d.tzinfo is None else d.isoformat(),
                                                   return_type=str)]
@@ -47,6 +47,92 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=200)
 
 
+# SDU student mailbox: 9-digit student ID at the university domain, e.g. 240103201@sdu.edu.kz.
+SDU_STUDENT_EMAIL = re.compile(r"^\d{9}@sdu\.edu\.kz$")
+
+
+# Names are written in Latin letters, as on the SDU student card: "Aigerim", "Abu-Bakir", "O'Neil", "Anna Maria".
+# Words may be joined by a single space, hyphen or apostrophe; digits, symbols and Cyrillic are rejected.
+NAME_PART = re.compile(r"^[A-Za-z]+(?:[ '’-][A-Za-z]+)*$")
+
+
+def format_name_part(v: str) -> str:
+    """Validate a first or last name and normalise its case: " aigerim " -> "Aigerim",
+    "SULTANOVA" -> "Sultanova", "abu-bakir" -> "Abu-Bakir", "o'neil" -> "O'Neil"."""
+    v = " ".join(v.split())
+    if not NAME_PART.fullmatch(v):
+        raise ValueError("Use Latin letters as on your student card; hyphen and apostrophe are allowed")
+    return re.sub(r"[A-Za-z]+", lambda m: m.group(0)[0].upper() + m.group(0)[1:].lower(), v)
+
+
+NamePart = Annotated[str, Field(min_length=1, max_length=60), AfterValidator(format_name_part)]
+
+
+class RegisterIn(BaseModel):
+    first_name: NamePart
+    last_name: NamePart
+    email: str = Field(max_length=160)
+    language: LangT = "en"
+
+    @property
+    def name(self) -> str:
+        return f"{self.first_name} {self.last_name}"
+
+    @field_validator("email")
+    @classmethod
+    def sdu_student_email(cls, v: str) -> str:
+        v = v.strip().casefold()
+        if not SDU_STUDENT_EMAIL.fullmatch(v):
+            raise ValueError("Use your SDU student email, e.g. 230107001@sdu.edu.kz")
+        return v
+
+
+class RegisterOut(BaseModel):
+    message: str
+    email: str
+    # Local development without SMTP only: lets the demo open the confirmation page without a mailbox.
+    dev_verify_token: str | None = None
+
+
+class VerifyEmailTokenIn(BaseModel):
+    token: str = Field(min_length=32, max_length=200)
+
+
+class VerifyEmailInfo(BaseModel):
+    email: str
+    first_name: str
+    last_name: str
+
+
+class VerifyEmailIn(BaseModel):
+    """The password is chosen only here, after the link proves the student owns the mailbox, so someone
+    who registers another person's address never knows the password of the account that gets activated.
+    The student also re-checks the name here and may correct it before the account becomes active."""
+    token: str = Field(min_length=32, max_length=200)
+    first_name: NamePart | None = None
+    last_name: NamePart | None = None
+    new_password: str = Field(min_length=12, max_length=72)
+    confirm_password: str = Field(min_length=12, max_length=72)
+
+    @model_validator(mode="after")
+    def matching_passwords(self):
+        if self.new_password != self.confirm_password:
+            raise ValueError("Passwords do not match")
+        return self
+
+
+class ResendVerificationIn(BaseModel):
+    email: EmailStr
+
+
+class ProfileIn(BaseModel):
+    """Self-service profile settings. Students may correct their name (same rules as registration);
+    everyone may change the interface and email language. The email address never changes here."""
+    first_name: NamePart | None = None
+    last_name: NamePart | None = None
+    language: LangT | None = None
+
+
 class RefreshIn(BaseModel):
     refresh_token: str
 
@@ -88,6 +174,8 @@ class UserOut(ORM):
     language: LangT
     is_active: bool
     must_change_password: bool
+    first_name: str | None = None
+    last_name: str | None = None
 
 
 class UserBrief(ORM):
