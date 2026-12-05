@@ -36,7 +36,13 @@ Sign in with each row above. Confirm the destination shown in the table, open th
 
 ## Creating pilot users
 
-There is no public sign-up. A designated Qoldau administrator creates each pilot user in **Admin → Users** after SDU confirms the participant and their role. Select `student` for a student, `agent` for an employee handling requests, and `unit_head` for the approved head of a service unit. Assign a unit to agents and unit heads. Reserve `admin` for the small, approved system-administrator group.
+## Student self-registration
+
+Students sign up at `/register` (link on the login page) with their SDU student mailbox: a 9-digit student ID at `sdu.edu.kz`, for example `240103201@sdu.edu.kz`. The address is checked on the page and again by the API (`POST /api/v1/auth/register`), which rejects any other domain or format with `422` and an existing address with `409`. Self-registered accounts are always `student` with no unit; the request cannot choose a role. Registration is limited to 10 attempts per IP per hour (`QOLDAU_RATE_LIMIT_REGISTER_PER_HOUR`). The mailbox is not yet confirmed by email.
+
+## Staff accounts
+
+Staff do not self-register. A designated Qoldau administrator creates each staff pilot user in **Admin → Users** after SDU confirms the participant and their role. Select `student` for a student, `agent` for an employee handling requests, and `unit_head` for the approved head of a service unit. Assign a unit to agents and unit heads. Reserve `admin` for the small, approved system-administrator group.
 
 The administrator issues a unique temporary password and sends it to the verified participant through an SDU-approved separate channel. The user must change it on first sign-in; the temporary password cannot access normal API functions. For a reset, an administrator edits the account and sets a new temporary password. This invalidates existing sessions and forces the next sign-in to change the password. Deactivating an account also invalidates its sessions. The current system does not provide self-service password recovery or send account invitations/reset links.
 

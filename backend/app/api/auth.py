@@ -2,6 +2,7 @@ import hashlib
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import schemas
@@ -59,6 +60,24 @@ def login(body: schemas.LoginIn, db: Session = Depends(get_db)):
     if not user.must_change_password:
         user.last_seen_at = utcnow()
     db.commit()
+    return create_tokens(user)
+
+
+@router.post("/register", response_model=schemas.TokenOut, status_code=status.HTTP_201_CREATED)
+def register(body: schemas.RegisterIn, db: Session = Depends(get_db)):
+    """Student self-registration. Only SDU student mailboxes (9-digit ID @sdu.edu.kz) are
+    accepted; the schema enforces the format. Staff accounts are still created by an admin."""
+    if db.query(User).filter(User.email == body.email).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
+    user = User(name=body.name, email=body.email, role=Role.STUDENT, language=body.language,
+                password_hash=hash_new_password(body.password), last_seen_at=utcnow())
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
+    db.refresh(user)
     return create_tokens(user)
 
 

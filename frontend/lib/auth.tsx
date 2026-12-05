@@ -8,9 +8,15 @@ interface AuthCtx {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
+  register: (data: RegisterData) => Promise<User>;
   changePassword: (current: string, next: string) => Promise<User>;
   logout: () => Promise<void>;
 }
+
+export interface RegisterData { name: string; email: string; password: string; language: string }
+
+/** SDU student mailbox: 9-digit student ID @sdu.edu.kz (mirrors the backend RegisterIn check). */
+export const SDU_STUDENT_EMAIL = /^\d{9}@sdu\.edu\.kz$/i;
 
 interface TokenPair { access_token: string; refresh_token: string }
 
@@ -54,6 +60,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await api<TokenPair>("/auth/login", { method: "POST", json: { email, password } })
   ), [startSession]);
 
+  const register = useCallback(async (data: RegisterData) => startSession(
+    await api<TokenPair>("/auth/register", { method: "POST", json: data })
+  ), [startSession]);
+
   const changePassword = useCallback(async (current: string, next: string) => startSession(
     await api<TokenPair>("/auth/change-password", {
       method: "POST", json: { current_password: current, new_password: next },
@@ -68,7 +78,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
-  return <Ctx.Provider value={{ user, loading, login, changePassword, logout }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, loading, login, register, changePassword, logout }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

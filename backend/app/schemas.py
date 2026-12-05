@@ -47,6 +47,33 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=200)
 
 
+# SDU student mailbox: 9-digit student ID at the university domain, e.g. 240103201@sdu.edu.kz.
+SDU_STUDENT_EMAIL = re.compile(r"^\d{9}@sdu\.edu\.kz$")
+
+
+class RegisterIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    email: str = Field(max_length=160)
+    password: str = Field(min_length=12, max_length=72)
+    language: LangT = "en"
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("Enter your full name")
+        return v
+
+    @field_validator("email")
+    @classmethod
+    def sdu_student_email(cls, v: str) -> str:
+        v = v.strip().casefold()
+        if not SDU_STUDENT_EMAIL.fullmatch(v):
+            raise ValueError("Use your SDU student email, e.g. 240103201@sdu.edu.kz")
+        return v
+
+
 class RefreshIn(BaseModel):
     refresh_token: str
 

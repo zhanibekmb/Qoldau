@@ -134,6 +134,10 @@ function LoginForm() {
           {t("auth.forgotPassword")}
         </Link>
       </div>}
+      {!changing && <p className="mt-4 text-center text-sm text-muted">
+        {t("auth.noAccount")}{" "}
+        <Link href="/register" className="font-medium text-primary underline underline-offset-4">{t("auth.createAccount")}</Link>
+      </p>}
       {changing ? <Button type="button" variant="ghost" className="mt-2 w-full" disabled={busy}
         onClick={() => { setPassword(""); setNewPassword(""); setConfirmation(""); setError(""); void logout(); }}>
         {t("pilot.signOut")}
