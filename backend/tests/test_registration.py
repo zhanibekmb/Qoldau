@@ -1,46 +1,111 @@
+import re
+
 from app.config import get_settings
-from app.models import User
+from app.models import EmailOutbox, EmailVerificationToken, User
+from app.services import email_delivery
 
 API = "/api/v1/auth"
-GOOD = {"name": "Aruzhan Student", "email": "240103201@sdu.edu.kz", "password": "Strong-pass-123", "language": "ru"}
+EMAIL = "230107001@sdu.edu.kz"
+GOOD = {"name": "Aruzhan Student", "email": EMAIL, "language": "ru"}
+PASSWORD = "Strong-pass-123"
 
 
-def test_student_registers_with_sdu_email_and_gets_a_session(client, db):
-    r = client.post(f"{API}/register", json={**GOOD, "email": " 240103201@SDU.edu.kz "})
+def _register(client, **over):
+    return client.post(f"{API}/register", json={**GOOD, **over})
+
+
+def _verify(client, token, password=PASSWORD):
+    return client.post(f"{API}/verify-email",
+                       json={"token": token, "new_password": password, "confirm_password": password})
+
+
+def test_student_registers_confirms_email_and_signs_in(client, db):
+    r = _register(client, email=" 230107001@SDU.edu.kz ")
     assert r.status_code == 201, r.text
-    me = client.get(f"{API}/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"}).json()
-    assert me["email"] == "240103201@sdu.edu.kz"
-    assert me["role"] == "student" and me["language"] == "ru" and not me["must_change_password"]
-    login = client.post(f"{API}/login", json={"email": GOOD["email"], "password": GOOD["password"]})
-    assert login.status_code == 200
+    token = r.json()["dev_verify_token"]  # development without SMTP returns the link token
+    user = db.query(User).filter_by(email=EMAIL).one()
+    assert user.role == "student" and user.email_verified_at is None
+
+    # Not confirmed yet: no password works and login is refused.
+    assert client.post(f"{API}/login", json={"email": EMAIL, "password": PASSWORD}).status_code == 401
+
+    confirmed = _verify(client, token)
+    assert confirmed.status_code == 200, confirmed.text
+    me = client.get(f"{API}/me", headers={"Authorization": f"Bearer {confirmed.json()['access_token']}"}).json()
+    assert me["email"] == EMAIL and me["role"] == "student" and me["language"] == "ru"
+    assert client.post(f"{API}/login", json={"email": EMAIL, "password": PASSWORD}).status_code == 200
+    assert _verify(client, token).status_code == 400  # one-time link
+    assert _register(client).status_code == 409  # confirmed address is taken
 
 
 def test_registration_rejects_non_student_sdu_addresses(client, db):
-    for email in ["student@gmail.com", "240103201@sdu.edu.kz.evil.com", "24010320@sdu.edu.kz",
-                  "2401032011@sdu.edu.kz", "aruzhan@sdu.edu.kz", "240103201@mail.sdu.edu.kz", "240103201"]:
-        r = client.post(f"{API}/register", json={**GOOD, "email": email})
-        assert r.status_code == 422, email
+    for email in ["student@gmail.com", "230107001@sdu.edu.kz.evil.com", "23010700@sdu.edu.kz",
+                  "2301070011@sdu.edu.kz", "aruzhan@sdu.edu.kz", "230107001@mail.sdu.edu.kz", "230107001"]:
+        assert _register(client, email=email).status_code == 422, email
     assert db.query(User).filter(User.email.like("%sdu.edu.kz%")).count() == 0
 
 
-def test_registration_cannot_pick_role_or_reuse_email(client, db):
-    r = client.post(f"{API}/register", json={**GOOD, "role": "admin", "unit_id": 1})
-    assert r.status_code == 201
-    user = db.query(User).filter_by(email=GOOD["email"]).one()
+def test_registration_cannot_pick_role_and_name_is_required(client, db):
+    assert _register(client, role="admin", unit_id=1).status_code == 201
+    user = db.query(User).filter_by(email=EMAIL).one()
     assert user.role == "student" and user.unit_id is None
-    again = client.post(f"{API}/register", json={**GOOD, "email": "240103201@sdu.edu.kz"})
-    assert again.status_code == 409
+    assert _register(client, email="230107002@sdu.edu.kz", name="   ").status_code == 422
 
 
-def test_registration_validates_password_and_name(client, db):
-    assert client.post(f"{API}/register", json={**GOOD, "password": "short"}).status_code == 422
-    assert client.post(f"{API}/register", json={**GOOD, "name": "   "}).status_code == 422
+def test_re_registering_unconfirmed_address_revokes_old_link(client, db):
+    first = _register(client).json()["dev_verify_token"]
+    second = _register(client, name="Real Owner").json()["dev_verify_token"]
+    assert _verify(client, first).status_code == 400
+    assert _verify(client, second).status_code == 200
+    assert db.query(User).filter_by(email=EMAIL).one().name == "Real Owner"
+
+
+def test_verify_rejects_bad_tokens_and_weak_passwords(client, db):
+    token = _register(client).json()["dev_verify_token"]
+    assert _verify(client, "x" * 43).status_code == 400
+    assert _verify(client, token, "short").status_code == 422
+    mismatch = client.post(f"{API}/verify-email", json={"token": token, "new_password": PASSWORD,
+                                                        "confirm_password": PASSWORD + "x"})
+    assert mismatch.status_code == 422
+
+
+def test_existing_accounts_stay_verified(client, db):
+    assert db.query(User).filter(User.email_verified_at.is_(None)).count() == 0
+
+
+def test_confirmation_email_is_sent_through_smtp_outbox(client, db, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "smtp_host", "relay.test")
+    monkeypatch.setattr(settings, "smtp_from", "noreply@sdu.edu.kz")
+    monkeypatch.setattr(settings, "email_portal_url", "http://127.0.0.1:3000/login")
+    sent = []
+    monkeypatch.setattr(email_delivery, "_send", lambda row, _, body=None: sent.append(body or row.body))
+
+    r = _register(client)
+    assert r.status_code == 201 and r.json()["dev_verify_token"] is None
+    queued = db.query(EmailOutbox).filter_by(to=EMAIL, kind="email_verification").one()
+    assert "{{VERIFY_URL}}" in queued.body and db.query(EmailVerificationToken).count() == 0
+
+    email_delivery.deliver_job(limit=5)
+    db.refresh(queued)
+    assert queued.status == "sent"
+    match = re.search(r"http://127\.0\.0\.1:3000/verify-email\?token=([A-Za-z0-9_-]+)", sent[0])
+    assert match and match.group(1) not in queued.body
+    assert _verify(client, match.group(1)).status_code == 200
+
+
+def test_resend_is_generic(client, db):
+    _register(client)
+    pending = client.post(f"{API}/verify-email/resend", json={"email": EMAIL})
+    unknown = client.post(f"{API}/verify-email/resend", json={"email": "230107009@sdu.edu.kz"})
+    assert pending.status_code == unknown.status_code == 202
+    assert pending.json()["message"] == unknown.json()["message"]
+    assert _verify(client, pending.json()["dev_verify_token"]).status_code == 200
 
 
 def test_registration_is_rate_limited_per_ip(client, db, monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "rate_limits_enabled", True)
     monkeypatch.setattr(settings, "rate_limit_register_per_hour", 2)
-    codes = [client.post(f"{API}/register", json={**GOOD, "email": f"24010320{i}@sdu.edu.kz"}).status_code
-             for i in range(3)]
+    codes = [_register(client, email=f"23010700{i}@sdu.edu.kz").status_code for i in range(3)]
     assert codes == [201, 201, 429]

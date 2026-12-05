@@ -54,7 +54,6 @@ SDU_STUDENT_EMAIL = re.compile(r"^\d{9}@sdu\.edu\.kz$")
 class RegisterIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     email: str = Field(max_length=160)
-    password: str = Field(min_length=12, max_length=72)
     language: LangT = "en"
 
     @field_validator("name")
@@ -72,6 +71,31 @@ class RegisterIn(BaseModel):
         if not SDU_STUDENT_EMAIL.fullmatch(v):
             raise ValueError("Use your SDU student email, e.g. 240103201@sdu.edu.kz")
         return v
+
+
+class RegisterOut(BaseModel):
+    message: str
+    email: str
+    # Local development without SMTP only: lets the demo open the confirmation page without a mailbox.
+    dev_verify_token: str | None = None
+
+
+class VerifyEmailIn(BaseModel):
+    """The password is chosen only here, after the link proves the student owns the mailbox, so someone
+    who registers another person's address never knows the password of the account that gets activated."""
+    token: str = Field(min_length=32, max_length=200)
+    new_password: str = Field(min_length=12, max_length=72)
+    confirm_password: str = Field(min_length=12, max_length=72)
+
+    @model_validator(mode="after")
+    def matching_passwords(self):
+        if self.new_password != self.confirm_password:
+            raise ValueError("Passwords do not match")
+        return self
+
+
+class ResendVerificationIn(BaseModel):
+    email: EmailStr
 
 
 class RefreshIn(BaseModel):

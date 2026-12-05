@@ -8,12 +8,15 @@ interface AuthCtx {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
-  register: (data: RegisterData) => Promise<User>;
+  register: (data: RegisterData) => Promise<RegisterResult>;
+  verifyEmail: (token: string, password: string) => Promise<User>;
   changePassword: (current: string, next: string) => Promise<User>;
   logout: () => Promise<void>;
 }
 
-export interface RegisterData { name: string; email: string; password: string; language: string }
+export interface RegisterData { name: string; email: string; language: string }
+/** dev_verify_token is only returned by a local development API without SMTP. */
+export interface RegisterResult { message: string; email: string; dev_verify_token?: string | null }
 
 /** SDU student mailbox: 9-digit student ID @sdu.edu.kz (mirrors the backend RegisterIn check). */
 export const SDU_STUDENT_EMAIL = /^\d{9}@sdu\.edu\.kz$/i;
@@ -60,8 +63,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await api<TokenPair>("/auth/login", { method: "POST", json: { email, password } })
   ), [startSession]);
 
-  const register = useCallback(async (data: RegisterData) => startSession(
-    await api<TokenPair>("/auth/register", { method: "POST", json: data })
+  const register = useCallback((data: RegisterData) =>
+    api<RegisterResult>("/auth/register", { method: "POST", json: data }), []);
+
+  const verifyEmail = useCallback(async (token: string, password: string) => startSession(
+    await api<TokenPair>("/auth/verify-email", {
+      method: "POST", json: { token, new_password: password, confirm_password: password },
+    })
   ), [startSession]);
 
   const changePassword = useCallback(async (current: string, next: string) => startSession(
@@ -78,7 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
-  return <Ctx.Provider value={{ user, loading, login, register, changePassword, logout }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ user, loading, login, register, verifyEmail, changePassword, logout }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

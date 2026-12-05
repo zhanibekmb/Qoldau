@@ -38,7 +38,14 @@ Sign in with each row above. Confirm the destination shown in the table, open th
 
 ## Student self-registration
 
-Students sign up at `/register` (link on the login page) with their SDU student mailbox: a 9-digit student ID at `sdu.edu.kz`, for example `240103201@sdu.edu.kz`. The address is checked on the page and again by the API (`POST /api/v1/auth/register`), which rejects any other domain or format with `422` and an existing address with `409`. Self-registered accounts are always `student` with no unit; the request cannot choose a role. Registration is limited to 10 attempts per IP per hour (`QOLDAU_RATE_LIMIT_REGISTER_PER_HOUR`). The mailbox is not yet confirmed by email.
+Students sign up at `/register` (link on the login page) in two steps:
+
+1. They enter their name and SDU student mailbox: a 9-digit student ID at `sdu.edu.kz`, for example `230107001@sdu.edu.kz`. The address is checked on the page and again by the API (`POST /api/v1/auth/register`): any other domain or format gets `422`, and an already confirmed address gets `409`. The account is always `student` with no unit and has no usable password yet.
+2. Qoldau emails a one-time confirmation link (valid 24 hours) to that mailbox. Opening it shows `/verify-email`, where the student chooses a password (`POST /api/v1/auth/verify-email`). This confirms they own the mailbox, activates the account and signs them in. Because the password is chosen only after the link is opened, someone who types another student's address never learns the password.
+
+Registering again with an unconfirmed address, or `POST /api/v1/auth/verify-email/resend`, sends a new link and cancels the old one. Registration is limited to 10 attempts per IP per hour (`QOLDAU_RATE_LIMIT_REGISTER_PER_HOUR`). Existing accounts and accounts created by an administrator are treated as confirmed (migration `0007`). A password reset link also confirms an unconfirmed mailbox.
+
+**Local demo without SMTP:** when `QOLDAU_ENVIRONMENT=development` and `QOLDAU_SMTP_HOST` is empty, no email is sent. The API returns the token instead, and the page shows a "Local demo" link that opens the confirmation step. This never happens when SMTP is configured or in production.
 
 ## Staff accounts
 

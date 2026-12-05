@@ -68,7 +68,8 @@ function LoginForm() {
       setConfirmation("");
     } catch (err) {
       setError(err instanceof ApiError && err.status === 429 ? t("pilot.tryLater") :
-        changing ? t("pilot.passwordError") : t("auth.invalid"));
+        changing ? t("pilot.passwordError") :
+        err instanceof ApiError && err.status === 403 ? t("auth.notConfirmed") : t("auth.invalid"));
       if (changing) {
         await logout();
         setPassword("");

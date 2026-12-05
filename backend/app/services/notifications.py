@@ -18,6 +18,11 @@ PASSWORD_RESET_COPY = {
     "ru": ("Сброс пароля Qoldau", "Перейдите по одноразовой ссылке, чтобы задать новый пароль. Ссылка действует 15 минут.\n\n{{RESET_URL}}\n\nЕсли вы не запрашивали сброс, просто проигнорируйте это письмо."),
     "kz": ("Qoldau құпиясөзін қалпына келтіру", "Жаңа құпиясөз орнату үшін бір реттік сілтемені ашыңыз. Сілтеме 15 минут жарамды.\n\n{{RESET_URL}}\n\nЕгер сұрауды сіз жасамаған болсаңыз, бұл хатты елемеңіз."),
 }
+VERIFY_EMAIL_COPY = {
+    "en": ("Confirm your Qoldau account", "Welcome to Qoldau! Open this link to confirm your SDU email and activate your account. It expires in 24 hours.\n\n{{VERIFY_URL}}\n\nIf you did not sign up, ignore this email."),
+    "ru": ("Подтвердите аккаунт Qoldau", "Добро пожаловать в Qoldau! Перейдите по ссылке, чтобы подтвердить почту SDU и активировать аккаунт. Ссылка действует 24 часа.\n\n{{VERIFY_URL}}\n\nЕсли вы не регистрировались, просто проигнорируйте это письмо."),
+    "kz": ("Qoldau аккаунтын растаңыз", "Qoldau-ға қош келдіңіз! SDU поштаңызды растап, аккаунтты іске қосу үшін сілтемені ашыңыз. Сілтеме 24 сағат жарамды.\n\n{{VERIFY_URL}}\n\nЕгер сіз тіркелмеген болсаңыз, бұл хатты елемеңіз."),
+}
 
 
 def queue_push(db: Session, channel: str, payload: dict) -> None:
@@ -51,6 +56,11 @@ def queue_email(db: Session, user: User, *, subject: str | None = None, body: st
 def queue_password_reset_email(db: Session, user: User) -> None:
     subject, body = PASSWORD_RESET_COPY.get(user.language, PASSWORD_RESET_COPY["en"])
     queue_email(db, user, subject=subject, body=body, include_portal_url=False, kind="password_reset")
+
+
+def queue_verification_email(db: Session, user: User) -> None:
+    subject, body = VERIFY_EMAIL_COPY.get(user.language, VERIFY_EMAIL_COPY["en"])
+    queue_email(db, user, subject=subject, body=body, include_portal_url=False, kind="email_verification")
 
 
 def notify(db: Session, user: User, type_: str, title: str, body: str = "", request: Request | None = None,

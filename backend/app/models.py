@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import (JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text,
+from sqlalchemy import (JSON, event, Boolean, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text,
                         UniqueConstraint, false as sa_false)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -60,6 +60,9 @@ class User(Base):
     language: Mapped[str] = mapped_column(String(2), default="en")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
+    # None only for a self-registered student who has not opened the confirmation link yet. Accounts created
+    # by an administrator, the seed or bootstrap are trusted and get a timestamp on insert (see below).
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime)
     session_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime)
     last_assigned_at: Mapped[datetime | None] = mapped_column(DateTime)
@@ -276,6 +279,16 @@ class PasswordResetToken(Base):
     used_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
+class EmailVerificationToken(Base):
+    __tablename__ = "email_verification_tokens"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class CSAT(Base):
     __tablename__ = "csat"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -470,3 +483,9 @@ class RateLimitBucket(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     count: Mapped[int] = mapped_column(Integer, nullable=False)
     expires_at: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+
+
+@event.listens_for(User, "init")
+def _trusted_accounts_are_verified(target, args, kwargs):
+    """Only self-registration passes email_verified_at=None explicitly; everyone else starts verified."""
+    kwargs.setdefault("email_verified_at", utcnow())

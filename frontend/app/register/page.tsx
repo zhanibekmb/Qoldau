@@ -9,7 +9,8 @@ import campus from "@/assets/sdu-campus.jpeg";
 import { Logo } from "@/components/Logo";
 import { Button, FieldError, Input, Label } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { homeFor, SDU_STUDENT_EMAIL, useAuth } from "@/lib/auth";
+import { api } from "@/lib/api";
+import { homeFor, SDU_STUDENT_EMAIL, useAuth, type RegisterResult } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/types";
 
@@ -19,8 +20,8 @@ function RegisterForm() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmation, setConfirmation] = useState("");
+  const [sent, setSent] = useState<RegisterResult>();
+  const [resent, setResent] = useState(false);
   const [emailError, setEmailError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,19 +40,28 @@ function RegisterForm() {
       document.getElementById("register-email")?.focus();
       return;
     }
-    if (password !== confirmation) {
-      setError(t("pilot.passwordMismatch"));
-      document.getElementById("register-confirm")?.focus();
-      return;
-    }
     setBusy(true);
     try {
-      await register({ name: name.trim(), email: mail, password, language: lang });
+      setSent(await register({ name: name.trim(), email: mail, language: lang }));
+      setResent(false);
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0;
       if (status === 409) setEmailError(t("auth.emailTaken"));
       else if (status === 429) setError(t("pilot.tryLater"));
       else setError(t("auth.registerError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resend() {
+    if (!sent) return;
+    setBusy(true);
+    try {
+      setSent({ ...sent, ...(await api<RegisterResult>("/auth/verify-email/resend", { method: "POST", json: { email: sent.email } })) });
+      setResent(true);
+    } catch {
+      setError(t("auth.registerError"));
     } finally {
       setBusy(false);
     }
@@ -69,10 +79,18 @@ function RegisterForm() {
             <Logo />
           </Link>
         </div>
-        <h1 id="register-title" className="display-type mt-5 text-[2rem] leading-tight font-semibold tracking-[-0.045em]">{t("auth.registerTitle")}</h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted">{t("auth.registerHelp")}</p>
+        <h1 id="register-title" className="display-type mt-5 text-[2rem] leading-tight font-semibold tracking-[-0.045em]">{t(sent ? "auth.checkMailTitle" : "auth.registerTitle")}</h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted">{sent ? t("auth.checkMail", { email: sent.email }) : t("auth.registerHelp")}</p>
       </div>
-      <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
+      {sent ? <div className="mt-6 space-y-3">
+        {resent && <p role="status" className="rounded-md border border-border bg-surface-2 p-3 text-sm">{t("auth.resent")}</p>}
+        {sent.dev_verify_token && <Link href={`/verify-email?token=${encodeURIComponent(sent.dev_verify_token)}`}
+          className="block rounded-md border border-dashed border-border p-3 text-sm font-medium text-primary underline underline-offset-4">
+          {t("auth.devLink")}
+        </Link>}
+        <FieldError>{error}</FieldError>
+        <Button type="button" variant="secondary" className="w-full" loading={busy} onClick={resend}>{t("auth.resend")}</Button>
+      </div> : <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
         <div>
           <Label htmlFor="register-name">{t("auth.fullName")}</Label>
           <Input id="register-name" autoComplete="name" required minLength={2} maxLength={120}
@@ -81,29 +99,18 @@ function RegisterForm() {
         <div>
           <Label htmlFor="register-email">{t("auth.sduEmail")}</Label>
           <Input id="register-email" type="email" autoComplete="username" inputMode="email" required maxLength={160}
-            placeholder="240103201@sdu.edu.kz" invalid={!!emailError}
+            placeholder="230107001@sdu.edu.kz" invalid={!!emailError}
             aria-describedby="register-email-hint register-email-error"
             value={email} onChange={(e) => { setEmail(e.target.value); setEmailError(""); }} />
           <p id="register-email-hint" className="mt-1 text-xs text-muted">{t("auth.sduEmailHint")}</p>
           <FieldError id="register-email-error">{emailError}</FieldError>
         </div>
-        <div>
-          <Label htmlFor="register-password">{t("auth.password")}</Label>
-          <Input id="register-password" type="password" autoComplete="new-password" required minLength={12} maxLength={72}
-            aria-describedby="register-password-hint" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <p id="register-password-hint" className="mt-1 text-xs text-muted">{t("auth.passwordHint")}</p>
-        </div>
-        <div>
-          <Label htmlFor="register-confirm">{t("auth.passwordConfirm")}</Label>
-          <Input id="register-confirm" type="password" autoComplete="new-password" required
-            value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
-        </div>
         <FieldError>{error}</FieldError>
         <Button type="submit" className="w-full" loading={busy}
-          disabled={name.trim().length < 2 || password.length < 12 || !email.trim() || !confirmation}>
+          disabled={name.trim().length < 2 || !email.trim()}>
           {t("auth.createAccount")}
         </Button>
-      </form>
+      </form>}
       <p className="mt-4 text-center text-sm text-muted">
         {t("auth.haveAccount")}{" "}
         <Link href="/login" className="font-medium text-primary underline underline-offset-4">{t("auth.login")}</Link>

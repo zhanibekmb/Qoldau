@@ -1,22 +1,26 @@
 import hashlib
+import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import update
+from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import schemas
 from ..db import get_db, utcnow
-from ..models import PasswordResetToken, Role, User
+from ..models import EmailVerificationToken, PasswordResetToken, Role, User
 from ..config import get_settings
 from ..rate_limit import RateLimitExceeded, client_ip, enforce_limit
 from ..security import authenticated_user, create_tokens, hash_new_password, user_from_token, verify_password
-from ..services.notifications import queue_password_reset_email
+from ..services.email_verification import hash_token, invalidate_verifications, issue_verification_token
+from ..services.notifications import queue_password_reset_email, queue_verification_email
 from ..services.password_reset import invalidate_password_resets
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 RESET_ACCEPTED = {"message": "If an active SDU account exists for this address, a reset link will be sent."}
 RESET_INVALID = "Reset link is invalid or expired"
+VERIFY_SENT = "Check your SDU mailbox for a confirmation link."
+VERIFY_INVALID = "Confirmation link is invalid or expired"
 
 
 def _is_sdu_email(email: str) -> bool:
@@ -57,28 +61,97 @@ def login(body: schemas.LoginIn, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == body.email.lower()).first()
     if not user or not user.is_active or not verify_password(body.password, user.password_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
+    if user.email_verified_at is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Email not confirmed")
     if not user.must_change_password:
         user.last_seen_at = utcnow()
     db.commit()
     return create_tokens(user)
 
 
-@router.post("/register", response_model=schemas.TokenOut, status_code=status.HTTP_201_CREATED)
+def _send_verification(db: Session, user: User) -> str | None:
+    """Queue the confirmation email. In local development without SMTP, return the token instead."""
+    settings = get_settings()
+    invalidate_verifications(db, user.id)
+    if settings.smtp_host:
+        queue_verification_email(db, user)
+        return None
+    if settings.environment == "development":
+        return issue_verification_token(db, user)
+    return None
+
+
+@router.post("/register", response_model=schemas.RegisterOut, status_code=status.HTTP_201_CREATED)
 def register(body: schemas.RegisterIn, db: Session = Depends(get_db)):
-    """Student self-registration. Only SDU student mailboxes (9-digit ID @sdu.edu.kz) are
-    accepted; the schema enforces the format. Staff accounts are still created by an admin."""
-    if db.query(User).filter(User.email == body.email).first():
+    """Student self-registration, step 1. Only SDU student mailboxes (9-digit ID @sdu.edu.kz) are accepted;
+    the schema enforces the format. We email a one-time link to that mailbox; the student sets a password
+    when they open it (step 2, /verify-email), which proves they own the address. Staff are created by an admin."""
+    user = db.query(User).filter(User.email == body.email).first()
+    if user and (user.email_verified_at is not None or user.role != Role.STUDENT or not user.is_active):
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
-    user = User(name=body.name, email=body.email, role=Role.STUDENT, language=body.language,
-                password_hash=hash_new_password(body.password), last_seen_at=utcnow())
-    db.add(user)
+    if user:
+        # Still unconfirmed: update the details and send a fresh link. The account has no usable password yet.
+        user.name, user.language = body.name, body.language
+    else:
+        user = User(name=body.name, email=body.email, role=Role.STUDENT, language=body.language,
+                    password_hash=hash_new_password(secrets.token_urlsafe(32)), email_verified_at=None)
+        db.add(user)
     try:
-        db.commit()
+        db.flush()
     except IntegrityError:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
+    dev_token = _send_verification(db, user)
+    db.commit()
+    return schemas.RegisterOut(message=VERIFY_SENT, email=user.email, dev_verify_token=dev_token)
+
+
+@router.post("/verify-email", response_model=schemas.TokenOut)
+def verify_email(body: schemas.VerifyEmailIn, db: Session = Depends(get_db)):
+    now = utcnow()
+    record = db.query(EmailVerificationToken).filter_by(token_hash=hash_token(body.token)).first()
+    if not record or record.used_at is not None or record.expires_at <= now:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, VERIFY_INVALID)
+    user = db.get(User, record.user_id)
+    if not user or not user.is_active:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, VERIFY_INVALID)
+    claimed = db.execute(update(EmailVerificationToken).where(
+        EmailVerificationToken.id == record.id, EmailVerificationToken.used_at.is_(None)).values(used_at=now))
+    if claimed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, VERIFY_INVALID)
+    user.password_hash = hash_new_password(body.new_password)
+    user.must_change_password = False
+    user.session_version += 1
+    if user.email_verified_at is None:
+        user.email_verified_at = now
+    user.last_seen_at = now
+    invalidate_verifications(db, user.id)
+    invalidate_password_resets(db, user.id)
+    db.commit()
     db.refresh(user)
     return create_tokens(user)
+
+
+@router.post("/verify-email/resend", status_code=status.HTTP_202_ACCEPTED)
+def resend_verification(body: schemas.ResendVerificationIn, request: Request, response: Response,
+                        db: Session = Depends(get_db)):
+    settings = get_settings()
+    response.headers["Cache-Control"] = "no-store"
+    email = str(body.email).strip().casefold()
+    accepted = {"message": VERIFY_SENT, "email": email}
+    if settings.rate_limits_enabled:
+        try:
+            enforce_limit("verify-resend-ip", client_ip(request, settings.trusted_proxy_cidrs), 10, 3600)
+            enforce_limit("verify-resend-email", email, 3, 3600)
+        except RateLimitExceeded:
+            return accepted
+    user = db.query(User).filter(User.email == email).first()
+    if not user or not user.is_active or user.email_verified_at is not None:
+        return accepted
+    dev_token = _send_verification(db, user)
+    db.commit()
+    return {**accepted, "dev_verify_token": dev_token} if dev_token else accepted
 
 
 @router.post("/password-reset/request", status_code=status.HTTP_202_ACCEPTED)
@@ -124,7 +197,9 @@ def confirm_password_reset(body: schemas.PasswordResetConfirmIn, db: Session = D
     changed = db.execute(update(User).where(User.id == user.id, User.is_active.is_(True),
                                             User.session_version == user.session_version).values(
         password_hash=hash_new_password(body.new_password), must_change_password=False,
-        session_version=User.session_version + 1, last_seen_at=None))
+        session_version=User.session_version + 1, last_seen_at=None,
+        # The reset link was delivered to this mailbox, so it also confirms ownership.
+        email_verified_at=func.coalesce(User.email_verified_at, now)))
     if changed.rowcount != 1:
         db.rollback()
         raise HTTPException(status.HTTP_400_BAD_REQUEST, RESET_INVALID)
