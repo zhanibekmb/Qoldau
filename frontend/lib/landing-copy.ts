@@ -3,7 +3,8 @@ import type { Lang } from "./types";
 /** Public copy and illustrative routing examples in KZ, RU and EN. */
 export interface LandingCopy {
   nav: { how: string; offices: string; sla: string; faq: string; signIn: string; openPortal: string; skip: string };
-  hero: { title1: string; title2: string; sub: string; ctaStudent: string };
+  hero: { eyebrow: string; title1: string; title2: string; sub: string; ctaStudent: string; ctaSecondary: string };
+  stats: { value: string; label: string }[];
   demo: { label: string; student: string; routed: string; category: string; urgency: string; next: string };
   how: { title: string; sub: string; steps: { title: string; body: string }[] };
   offices: { title: string; sub: string; units: { name: string; topics: string }[] };
@@ -16,11 +17,14 @@ export interface LandingCopy {
 const en: LandingCopy = {
   nav: { how: "How it works", offices: "Offices", sla: "Response times", faq: "FAQ", signIn: "Sign in", openPortal: "Open portal", skip: "Skip to content" },
   hero: {
+    eyebrow: "SDU University · Student support",
     title1: "Student support",
     title2: "at SDU University",
     sub: "Write in Kazakh, Russian or English. Qoldau sends your request to the right department and lets you track the reply.",
     ctaStudent: "Submit a request",
+    ctaSecondary: "See how it works",
   },
+  stats: [{ value: "3", label: "languages: KZ, RU, EN" }, { value: "9", label: "university offices" }, { value: "~1 min", label: "to submit a request" }, { value: "24/7", label: "status tracking" }],
   demo: { label: "Example", student: "A student writes", routed: "Sent to", category: "Topic", urgency: "Urgency", next: "Next example" },
   how: {
     title: "How it works",
@@ -74,11 +78,14 @@ const en: LandingCopy = {
 const ru: LandingCopy = {
   nav: { how: "Как это работает", offices: "Отделы", sla: "Сроки ответа", faq: "Вопросы", signIn: "Войти", openPortal: "Открыть портал", skip: "Перейти к содержимому" },
   hero: {
+    eyebrow: "SDU University · Поддержка студентов",
     title1: "Поддержка студентов",
     title2: "SDU University",
     sub: "Напишите на казахском, русском или английском. Qoldau направит обращение в нужный отдел, покажет статус и сообщит об ответе.",
     ctaStudent: "Отправить обращение",
+    ctaSecondary: "Как это работает",
   },
+  stats: [{ value: "3", label: "языка: KZ, RU, EN" }, { value: "9", label: "отделов университета" }, { value: "~1 мин", label: "на обращение" }, { value: "24/7", label: "отслеживание статуса" }],
   demo: { label: "Пример", student: "Студент пишет", routed: "Направлено в", category: "Тема", urgency: "Срочность", next: "Следующий пример" },
   how: {
     title: "Как это работает",
@@ -132,11 +139,14 @@ const ru: LandingCopy = {
 const kz: LandingCopy = {
   nav: { how: "Қалай жұмыс істейді", offices: "Бөлімдер", sla: "Жауап мерзімі", faq: "Сұрақтар", signIn: "Кіру", openPortal: "Порталды ашу", skip: "Мазмұнға өту" },
   hero: {
+    eyebrow: "SDU University · Студенттерді қолдау",
     title1: "SDU студенттеріне",
     title2: "қолдау",
     sub: "Қазақ, орыс немесе ағылшын тілінде жазыңыз. Qoldau өтінішті тиісті бөлімге жіберіп, мәртебесін көрсетеді.",
     ctaStudent: "Өтініш жіберу",
+    ctaSecondary: "Қалай жұмыс істейді",
   },
+  stats: [{ value: "3", label: "тіл: KZ, RU, EN" }, { value: "9", label: "университет бөлімі" }, { value: "~1 мин", label: "өтініш жіберуге" }, { value: "24/7", label: "мәртебені бақылау" }],
   demo: { label: "Мысал", student: "Студент жазады", routed: "Жіберілді", category: "Тақырып", urgency: "Шұғылдық", next: "Келесі мысал" },
   how: {
     title: "Бұл қалай жұмыс істейді",
