@@ -12,6 +12,8 @@ export interface User {
   language: Lang;
   is_active: boolean;
   must_change_password: boolean;
+  first_name?: string | null;
+  last_name?: string | null;
 }
 
 export interface Brief {

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from .. import schemas
 from ..db import get_db, utcnow
-from ..models import EmailVerificationToken, PasswordResetToken, Role, User
+from ..models import AuditLog, EmailVerificationToken, PasswordResetToken, Role, User
 from ..config import get_settings
 from ..rate_limit import RateLimitExceeded, client_ip, enforce_limit
 from ..security import authenticated_user, create_tokens, hash_new_password, user_from_token, verify_password
@@ -91,9 +91,11 @@ def register(body: schemas.RegisterIn, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
     if user:
         # Still unconfirmed: update the details and send a fresh link. The account has no usable password yet.
-        user.name, user.language = body.name, body.language
+        user.name, user.first_name, user.last_name = body.name, body.first_name, body.last_name
+        user.language = body.language
     else:
-        user = User(name=body.name, email=body.email, role=Role.STUDENT, language=body.language,
+        user = User(name=body.name, first_name=body.first_name, last_name=body.last_name,
+                    email=body.email, role=Role.STUDENT, language=body.language,
                     password_hash=hash_new_password(secrets.token_urlsafe(32)), email_verified_at=None)
         db.add(user)
     try:
@@ -106,20 +108,38 @@ def register(body: schemas.RegisterIn, db: Session = Depends(get_db)):
     return schemas.RegisterOut(message=VERIFY_SENT, email=user.email, dev_verify_token=dev_token)
 
 
-@router.post("/verify-email", response_model=schemas.TokenOut)
-def verify_email(body: schemas.VerifyEmailIn, db: Session = Depends(get_db)):
-    now = utcnow()
-    record = db.query(EmailVerificationToken).filter_by(token_hash=hash_token(body.token)).first()
-    if not record or record.used_at is not None or record.expires_at <= now:
+def _pending_verification(db: Session, token: str) -> tuple[EmailVerificationToken, User]:
+    record = db.query(EmailVerificationToken).filter_by(token_hash=hash_token(token)).first()
+    if not record or record.used_at is not None or record.expires_at <= utcnow():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, VERIFY_INVALID)
     user = db.get(User, record.user_id)
     if not user or not user.is_active:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, VERIFY_INVALID)
+    return record, user
+
+
+@router.post("/verify-email/info", response_model=schemas.VerifyEmailInfo)
+def verify_email_info(body: schemas.VerifyEmailTokenIn, response: Response, db: Session = Depends(get_db)):
+    """Show the name and email behind a confirmation link so the student can check them. Does not use the link."""
+    response.headers["Cache-Control"] = "no-store"
+    _, user = _pending_verification(db, body.token)
+    first, _, last = user.name.partition(" ")
+    return schemas.VerifyEmailInfo(email=user.email, first_name=user.first_name or first,
+                                   last_name=user.last_name or last)
+
+
+@router.post("/verify-email", response_model=schemas.TokenOut)
+def verify_email(body: schemas.VerifyEmailIn, db: Session = Depends(get_db)):
+    now = utcnow()
+    record, user = _pending_verification(db, body.token)
     claimed = db.execute(update(EmailVerificationToken).where(
         EmailVerificationToken.id == record.id, EmailVerificationToken.used_at.is_(None)).values(used_at=now))
     if claimed.rowcount != 1:
         db.rollback()
         raise HTTPException(status.HTTP_400_BAD_REQUEST, VERIFY_INVALID)
+    if body.first_name and body.last_name:
+        user.first_name, user.last_name = body.first_name, body.last_name
+        user.name = f"{body.first_name} {body.last_name}"
     user.password_hash = hash_new_password(body.new_password)
     user.must_change_password = False
     user.session_version += 1
@@ -216,6 +236,31 @@ def refresh(body: schemas.RefreshIn, db: Session = Depends(get_db)):
 @router.get("/me", response_model=schemas.UserOut)
 def me(response: Response, user: User = Depends(authenticated_user)):
     response.headers["Cache-Control"] = "private, no-store"
+    return user_out(user)
+
+
+@router.patch("/me", response_model=schemas.UserOut)
+def update_profile(body: schemas.ProfileIn, response: Response, db: Session = Depends(get_db),
+                   user: User = Depends(authenticated_user)):
+    response.headers["Cache-Control"] = "private, no-store"
+    if (body.first_name is None) != (body.last_name is None):
+        raise HTTPException(422, "Send both first and last name")
+    old = {"name": user.name, "language": user.language}
+    if body.first_name is not None:
+        # Staff names come from the administrator; only students edit their own.
+        if user.role != Role.STUDENT:
+            raise HTTPException(403, "Ask an administrator to change a staff name")
+        user.first_name, user.last_name = body.first_name, body.last_name
+        user.name = f"{body.first_name} {body.last_name}"
+    if body.language is not None:
+        user.language = body.language
+    new = {"name": user.name, "language": user.language}
+    if new != old:
+        # Staff see the name on requests, so every change is visible to administrators in the audit log.
+        db.add(AuditLog(actor_id=user.id, entity="user", entity_id=str(user.id), action="update",
+                        old=old, new=new))
+    db.commit()
+    db.refresh(user)
     return user_out(user)
 
 

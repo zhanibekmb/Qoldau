@@ -222,6 +222,9 @@ def update_user(obj_id: int, body: schemas.UserIn, db: Session = Depends(get_db)
         data.update(session_version=User.session_version + 1, last_seen_at=None)
     if body.password:
         data.update(password_hash=hash_new_password(body.password), must_change_password=True)
+    if data["name"] != old["name"]:
+        # The admin's full name replaces the student's separate first/last name.
+        data.update(first_name=None, last_name=None)
     try:
         changed = db.execute(update(User).where(User.id == obj_id, User.session_version == user.session_version)
                              .values(**data))

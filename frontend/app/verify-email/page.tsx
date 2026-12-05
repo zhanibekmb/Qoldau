@@ -3,11 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import campus from "@/assets/sdu-campus.jpeg";
 import { Logo } from "@/components/Logo";
 import { Button, FieldError, Input, Label } from "@/components/ui";
-import { ApiError } from "@/lib/api";
+import { checkName, NameFields, type NameValue } from "@/components/NameFields";
+import { api, ApiError } from "@/lib/api";
 import { homeFor, useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 
@@ -21,11 +22,33 @@ function VerifyEmailForm() {
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState<NameValue>({ first: "", last: "" });
+  const [nameError, setNameError] = useState("");
+
+  // Show the name from registration so the student can check and correct it before activating.
+  useEffect(() => {
+    if (!token) return;
+    api<{ email: string; first_name: string; last_name: string }>("/auth/verify-email/info", {
+      method: "POST", json: { token },
+    }).then((info) => {
+      setEmail(info.email);
+      setName({ first: info.first_name, last: info.last_name });
+    }).catch(() => setError(t("auth.verifyInvalid")));
+  }, [token, t]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setNameError("");
     if (!token) { setError(t("auth.verifyInvalid")); return; }
+    const checked = checkName(name);
+    if (!checked) {
+      setNameError(t("auth.nameInvalid"));
+      document.getElementById("verify-name-first")?.focus();
+      return;
+    }
+    setName(checked);
     if (password !== confirmation) {
       setError(t("pilot.passwordMismatch"));
       document.getElementById("verify-confirm")?.focus();
@@ -33,7 +56,7 @@ function VerifyEmailForm() {
     }
     setBusy(true);
     try {
-      const user = await verifyEmail(token, password);
+      const user = await verifyEmail(token, password, { first_name: checked.first, last_name: checked.last });
       router.replace(homeFor(user.role));
     } catch (err) {
       setError(err instanceof ApiError && err.status === 429 ? t("pilot.tryLater") : t("auth.verifyInvalid"));
@@ -51,6 +74,11 @@ function VerifyEmailForm() {
       <h1 id="verify-title" className="display-type mt-5 text-[2rem] leading-tight font-semibold tracking-[-0.045em]">{t("auth.verifyTitle")}</h1>
       <p className="mt-2 text-sm leading-relaxed text-muted">{t("auth.verifyHelp")}</p>
       <form onSubmit={submit} className="mt-6 space-y-4">
+        {email && <div className="rounded-md border border-border bg-surface-2 p-3 text-sm">
+          <p className="font-medium">{t("auth.checkName")}</p>
+          <p className="mt-0.5 text-muted">{email}</p>
+        </div>}
+        <NameFields idPrefix="verify-name" value={name} onChange={(v) => { setName(v); setNameError(""); }} error={nameError} />
         <div>
           <Label htmlFor="verify-password">{t("auth.password")}</Label>
           <Input id="verify-password" type="password" autoComplete="new-password" required minLength={12} maxLength={72}
