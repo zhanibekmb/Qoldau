@@ -1,7 +1,9 @@
 "use client";
 
-import { ArrowRight, LayoutDashboard, Plus } from "lucide-react";
+import { ArrowRight, ChevronDown, Clock, LayoutDashboard, Mail, Moon, Sun } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
+import campus from "@/assets/sdu-campus.jpeg";
 import { PriorityBadge } from "@/components/badges";
 import { RouteDemo } from "@/components/landing/RouteDemo";
 import { Logo } from "@/components/Logo";
@@ -9,30 +11,30 @@ import { homeFor, useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { LANDING } from "@/lib/landing-copy";
 import { usePublicService } from "@/lib/public-service";
+import { useTheme } from "@/lib/theme";
 import type { Lang } from "@/lib/types";
 
-const wrap = "mx-auto max-w-[1200px] px-5 sm:px-8";
-const primaryBtn =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-white px-6 text-[15px] font-medium text-black transition-colors hover:bg-cloud/85";
-const ghostBtn =
-  "inline-flex min-h-12 items-center justify-center rounded-lg border border-white/15 px-6 text-[15px] text-cloud transition-colors hover:bg-steel";
-/** Colour panels for the four steps — the only saturated surfaces on the page. */
-const STEP_TILES = ["bg-iris", "bg-orchid", "bg-periwinkle", "bg-iris-pale"];
+const wrap = "mx-auto max-w-6xl px-4 sm:px-6";
+/** Buttons placed on the navy campus photo and the navy closing band. */
+const onNavyBtn =
+  "inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-white px-6 font-semibold text-sdu-navy transition-colors hover:bg-white/90";
+const onNavyGhost =
+  "inline-flex min-h-12 items-center justify-center rounded-md border border-white/40 px-6 font-semibold text-white transition-colors hover:bg-white/10";
 
 function LangToggle() {
   const { lang, setLang, t } = useI18n();
   const languages: Lang[] = ["kz", "ru", "en"];
   return (
     <>
-      <div role="group" aria-label={t("common.language")} className="hidden rounded-lg border border-white/10 p-0.5 sm:flex">
+      <div role="group" aria-label={t("common.language")} className="hidden sm:flex">
         {languages.map((l) => (
           <button
             key={l}
             type="button"
             onClick={() => setLang(l)}
             aria-pressed={lang === l}
-            className={`min-h-10 min-w-10 rounded-md px-1.5 font-mono text-xs tracking-[0.12em] transition-colors ${
-              lang === l ? "bg-graphite text-white" : "text-ash hover:text-white"
+            className={`min-h-11 min-w-11 rounded-md px-1.5 text-sm transition-colors ${
+              lang === l ? "font-bold text-primary" : "text-muted hover:bg-surface-2 hover:text-text"
             }`}
           >
             {l.toUpperCase()}
@@ -43,7 +45,7 @@ function LangToggle() {
         aria-label={t("common.language")}
         value={lang}
         onChange={(e) => setLang(e.target.value as Lang)}
-        className="h-11 w-14 rounded-lg border border-white/10 bg-obsidian px-1 font-mono text-xs text-cloud sm:hidden"
+        className="h-11 w-12 rounded-md bg-surface px-1 text-sm font-semibold sm:hidden"
       >
         {languages.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
       </select>
@@ -51,14 +53,13 @@ function LangToggle() {
   );
 }
 
-function SectionHead({ index, label, title, sub }: { index: string; label: string; title: string; sub?: string }) {
+function SectionHead({ eyebrow, title, sub }: { eyebrow: string; title: string; sub?: string }) {
   return (
-    <div className="max-w-3xl">
-      <p className="mono-label text-ash">
-        <span className="text-cyan-signal">{index}</span> — {label}
-      </p>
-      <h2 className="serif-display mt-5 text-[clamp(2.25rem,5vw,3.5rem)] leading-[0.98] text-cloud">{title}</h2>
-      {sub && <p className="mt-5 max-w-2xl text-lg leading-relaxed font-light text-ash">{sub}</p>}
+    <div className="max-w-2xl">
+      <p className="text-sm font-semibold tracking-wide text-primary uppercase">{eyebrow}</p>
+      <h2 className="display-type mt-2 text-3xl font-bold tracking-tight sm:text-4xl">{title}</h2>
+      <span className="mt-4 block h-1 w-12 rounded-full bg-primary" aria-hidden />
+      {sub && <p className="mt-4 text-lg leading-relaxed text-muted">{sub}</p>}
     </div>
   );
 }
@@ -66,6 +67,7 @@ function SectionHead({ index, label, title, sub }: { index: string; label: strin
 export default function Landing() {
   const { lang, t } = useI18n();
   const { user } = useAuth();
+  const { theme, toggle } = useTheme();
   const service = usePublicService();
   const c = LANDING[lang];
   const number = new Intl.NumberFormat(lang === "kz" ? "kk" : lang);
@@ -80,12 +82,12 @@ export default function Landing() {
   const portalHref = user ? homeFor(user.role) : "/login";
 
   return (
-    <div className="landing dark min-h-screen font-sans">
-      <a href="#main" className="sr-only z-50 rounded-lg bg-white px-4 py-3 font-medium text-black focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
+    <div className="min-h-screen bg-bg">
+      <a href="#main" className="sr-only z-50 rounded-md bg-surface px-4 py-3 font-semibold focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         {c.nav.skip}
       </a>
 
-      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-obsidian/80 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur">
         <div className={`${wrap} flex h-16 items-center gap-2 sm:gap-6`}>
           <Link href="/" aria-label="Qoldau — SDU University" className="flex shrink-0">
             <span className="sm:hidden"><Logo compact /></span>
@@ -98,17 +100,20 @@ export default function Landing() {
               ["#sla", c.nav.sla],
               ["#faq", c.nav.faq],
             ].map(([href, label]) => (
-              <a key={href} href={href} className="rounded-lg px-3 py-2 text-ash transition-colors hover:text-white">
+              <a key={href} href={href} className="rounded-md px-3 py-2 font-medium text-muted hover:bg-surface-2 hover:text-text">
                 {label}
               </a>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1">
             <LangToggle />
+            <button type="button" onClick={toggle} aria-label={t("common.theme")} className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text">
+              {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+            </button>
             <Link
               href={portalHref}
               aria-label={user ? c.nav.openPortal : c.nav.signIn}
-              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-white px-3 text-sm font-medium text-black transition-colors hover:bg-cloud/85 sm:px-4"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md bg-primary px-2.5 text-sm font-semibold text-primary-fg hover:bg-primary/90 sm:px-4"
             >
               {user ? (
                 <>
@@ -122,40 +127,41 @@ export default function Landing() {
       </header>
 
       <main id="main">
-        {/* Hero */}
-        <section className="landing-glow relative overflow-hidden">
-          <div className={`${wrap} pt-14 pb-20 sm:pt-20 lg:pb-28`}>
-            <p className="mono-label text-ash">
-              <span className="mr-2 inline-block size-1.5 translate-y-[-1px] rounded-full bg-cyan-signal align-middle" aria-hidden />
-              {c.hero.eyebrow}
-            </p>
-            <h1 className="serif-display mt-6 max-w-5xl text-[clamp(2.75rem,9vw,6rem)] leading-[0.92] text-cloud">
-              <span className="block">{c.hero.title1}</span>{" "}
-              <span className="block text-ash">{c.hero.title2}</span>
-            </h1>
-            <div className="mt-12 grid items-end gap-12 lg:mt-16 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
-              <div className="min-w-0">
-                <p className="max-w-md text-lg leading-relaxed font-light text-ash">{c.hero.sub}</p>
-                <div className="mt-8 flex flex-wrap gap-3">
-                  <Link href={submitHref} className={primaryBtn}>
-                    {user && user.role !== "student" ? c.nav.openPortal : c.hero.ctaStudent}
-                    <ArrowRight className="size-4" aria-hidden />
-                  </Link>
-                  <a href="#how" className={ghostBtn}>{c.hero.ctaSecondary}</a>
-                </div>
+        {/* Hero: SDU campus under a navy wash */}
+        <section className="relative isolate overflow-hidden bg-sdu-navy text-white">
+          <Image src={campus} alt="" fill preload unoptimized className="-z-20 object-cover object-[center_40%]" />
+          <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-sdu-navy-deep via-sdu-navy/92 to-sdu-navy/55" />
+          <div className={`${wrap} grid items-center gap-8 pt-12 pb-24 sm:pt-16 md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-14 lg:pt-20 lg:pb-32`}>
+            <div className="min-w-0">
+              <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-sm font-medium text-white/90 ring-1 ring-white/20">
+                {c.hero.eyebrow}
+              </p>
+              <h1 className="display-type mt-5 text-[clamp(2rem,7.6vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.035em] md:text-[clamp(2.25rem,4.2vw,3.5rem)]">
+                <span className="block">{c.hero.title1}</span>{" "}
+                <span className="block text-sdu-sky">{c.hero.title2}</span>
+              </h1>
+              <p className="mt-5 max-w-lg text-base leading-relaxed text-white/80 lg:text-lg">{c.hero.sub}</p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Link href={submitHref} className={onNavyBtn}>
+                  {user && user.role !== "student" ? c.nav.openPortal : c.hero.ctaStudent}
+                  <ArrowRight className="size-4" aria-hidden />
+                </Link>
+                <a href="#how" className={onNavyGhost}>{c.hero.ctaSecondary}</a>
               </div>
+            </div>
+            <div className="min-w-0 shadow-2xl shadow-black/30">
               <RouteDemo copy={c.demo} offices={c.offices.units} lang={lang} />
             </div>
           </div>
         </section>
 
-        {/* Key figures */}
-        <section aria-label={c.hero.eyebrow} className="border-y border-white/[0.06] bg-abyss">
-          <dl className={`${wrap} grid grid-cols-2 lg:grid-cols-4`}>
+        {/* Key figures, lifted over the hero edge */}
+        <section aria-label={c.hero.eyebrow} className={`${wrap} relative z-10 -mt-12`}>
+          <dl className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-surface shadow-lg shadow-black/5 lg:grid-cols-4">
             {c.stats.map((s, i) => (
-              <div key={s.label} className={`flex flex-col py-8 sm:py-10 ${i % 2 ? "pl-5 sm:pl-8" : ""} ${i > 0 ? "lg:border-l lg:border-white/[0.06] lg:pl-8" : ""} ${i % 2 ? "border-l border-white/[0.06]" : ""} ${i > 1 ? "border-t border-white/[0.06] lg:border-t-0" : ""}`}>
-                <dt className="mono-label order-2 mt-2 text-ash">{s.label}</dt>
-                <dd className="serif-display order-1 text-[clamp(2.5rem,5vw,3.5rem)] leading-none text-cloud">{s.value}</dd>
+              <div key={s.label} className={`flex flex-col px-5 py-6 sm:px-7 ${i % 2 ? "border-l border-border" : ""} ${i > 1 ? "border-t border-border lg:border-t-0 lg:border-l" : ""}`}>
+                <dt className="order-2 mt-1 text-sm text-muted">{s.label}</dt>
+                <dd className="order-1 text-3xl font-bold tracking-tight text-primary tabular-nums sm:text-4xl">{s.value}</dd>
               </div>
             ))}
           </dl>
@@ -163,16 +169,17 @@ export default function Landing() {
 
         {/* How it works */}
         <section id="how" className="scroll-mt-16">
-          <div className={`${wrap} py-24 lg:py-32`}>
-            <SectionHead index="01" label={c.nav.how} title={c.how.title} sub={c.how.sub} />
-            <ol className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={`${wrap} py-20`}>
+            <SectionHead eyebrow={c.nav.how} title={c.how.title} sub={c.how.sub} />
+            <ol className="relative mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              <span aria-hidden className="absolute top-6 right-[12%] left-[12%] hidden h-px bg-border lg:block" />
               {c.how.steps.map((s, i) => (
-                <li key={s.title} className={`${STEP_TILES[i % STEP_TILES.length]} flex flex-col rounded-[30px] sm:min-h-80 p-7 text-black`}>
-                  <span className="font-mono text-xs font-medium tracking-[0.18em] text-black/60" aria-hidden>
-                    {String(i + 1).padStart(2, "0")}
+                <li key={s.title} className="relative rounded-xl border border-border bg-surface p-6 transition-shadow hover:shadow-md">
+                  <span className="grid size-12 place-items-center rounded-full bg-primary text-lg font-bold text-primary-fg tabular-nums ring-4 ring-bg" aria-hidden>
+                    {i + 1}
                   </span>
-                  <h3 className="serif-display mt-10 text-[1.875rem] sm:mt-20 leading-[1.02]">{s.title}</h3>
-                  <p className="mt-4 text-[15px] leading-relaxed text-black/75">{s.body}</p>
+                  <h3 className="mt-5 text-lg font-semibold">{s.title}</h3>
+                  <p className="mt-2 leading-relaxed text-muted">{s.body}</p>
                 </li>
               ))}
             </ol>
@@ -180,66 +187,60 @@ export default function Landing() {
         </section>
 
         {/* Offices */}
-        <section id="offices" className="scroll-mt-16 border-t border-white/[0.06] bg-abyss">
-          <div className={`${wrap} py-24 lg:py-32`}>
-            <SectionHead index="02" label={c.nav.offices} title={c.offices.title} sub={c.offices.sub} />
-            {service?.offices.length ? <dl className="mt-14 grid gap-px overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.06] sm:grid-cols-2 lg:grid-cols-3">
+        <section id="offices" className="scroll-mt-16 border-y border-border bg-surface">
+          <div className={`${wrap} py-20`}>
+            <SectionHead eyebrow={c.nav.offices} title={c.offices.title} sub={c.offices.sub} />
+            {service?.offices.length ? <dl className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {service.offices.map((u) => (
-                <div key={u.id} className="bg-abyss p-7 transition-colors hover:bg-[#141516]">
-                  <dt className="text-lg text-cloud">{u.name}</dt>
-                  <dd className="mt-3 space-y-1 break-words text-sm text-ash">
-                    {u.is_triage && <p className="mono-label text-iris">{t("nav.triage")}</p>}
-                    {u.working_hours && <p className="font-mono text-xs text-fog">{u.working_hours}</p>}
-                    {u.email && <a className="text-cloud/80 underline decoration-white/25 underline-offset-4 hover:decoration-white" href={`mailto:${u.email}`}>{u.email}</a>}
+                <div key={u.id} className="rounded-xl border border-border border-l-4 border-l-primary bg-bg p-5">
+                  <dt className="flex flex-wrap items-center gap-2 font-semibold">
+                    {u.name}
+                    {u.is_triage && <span className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium text-primary">{t("nav.triage")}</span>}
+                  </dt>
+                  <dd className="mt-3 space-y-1.5 break-words text-sm text-muted">
+                    {u.working_hours && <p className="flex items-center gap-2"><Clock className="size-4 shrink-0" aria-hidden />{u.working_hours}</p>}
+                    {u.email && <p className="flex items-center gap-2"><Mail className="size-4 shrink-0" aria-hidden /><a className="text-primary underline-offset-2 hover:underline" href={`mailto:${u.email}`}>{u.email}</a></p>}
                   </dd>
                 </div>
               ))}
-            </dl> : <p className="mt-8 text-ash">{t("pilot.officesPending")}</p>}
+            </dl> : <p className="mt-6 text-muted">{t("pilot.officesPending")}</p>}
           </div>
         </section>
 
         {/* Response times */}
-        <section id="sla" className="scroll-mt-16 border-t border-white/[0.06]">
-          <div className={`${wrap} py-24 lg:py-32`}>
-            <SectionHead index="03" label={c.nav.sla} title={c.sla.title} sub={c.sla.sub} />
+        <section id="sla" className="scroll-mt-16">
+          <div className={`${wrap} py-20`}>
+            <SectionHead eyebrow={c.nav.sla} title={c.sla.title} sub={c.sla.sub} />
             {service?.sla.length ? <>
-              <ul className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {service.sla.map((r) => {
-                  const max = Math.max(...service.sla.map((x) => x.resolution_hours), 1);
-                  return (
-                    <li key={r.priority} className="flex flex-col rounded-2xl border border-white/[0.06] bg-graphite/60 p-6">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <PriorityBadge priority={r.priority} />
-                        <span className="mono-label text-fog">{t(r.use_working_hours ? "pilot.workingHours" : "pilot.calendarHours")}</span>
-                      </div>
-                      <dl className="mt-8 grid grid-cols-2 gap-4 tabular-nums">
-                        <div><dt className="mono-label text-ash">{c.sla.first}</dt><dd className="serif-display mt-1 text-3xl text-cloud">{hours(r.first_response_hours)}</dd></div>
-                        <div><dt className="mono-label text-ash">{c.sla.resolve}</dt><dd className="serif-display mt-1 text-3xl text-cloud">{hours(r.resolution_hours)}</dd></div>
-                      </dl>
-                      <div className="mt-6 h-1 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden>
-                        <div className="h-full rounded-full bg-gradient-to-r from-cyan-signal to-iris" style={{ width: `${Math.max(6, (r.resolution_hours / max) * 100)}%` }} />
-                      </div>
-                    </li>
-                  );
-                })}
+              <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {service.sla.map((r) => (
+                  <li key={r.priority} className="rounded-xl border border-border bg-surface p-5">
+                    <PriorityBadge priority={r.priority} />
+                    <dl className="mt-5 grid grid-cols-2 gap-3 tabular-nums">
+                      <div><dt className="text-sm text-muted">{c.sla.first}</dt><dd className="mt-0.5 text-2xl font-bold">{hours(r.first_response_hours)}</dd></div>
+                      <div><dt className="text-sm text-muted">{c.sla.resolve}</dt><dd className="mt-0.5 text-2xl font-bold">{hours(r.resolution_hours)}</dd></div>
+                    </dl>
+                    <p className="mt-4 border-t border-border pt-3 text-xs text-muted">{t(r.use_working_hours ? "pilot.workingHours" : "pilot.calendarHours")}</p>
+                  </li>
+                ))}
               </ul>
-              <p className="mt-6 font-mono text-xs tracking-wide text-fog">{c.sla.pausedNote}</p>
-            </> : <p className="mt-8 text-ash">{t("pilot.slaPending")}</p>}
+              <p className="mt-5 text-sm text-muted">{c.sla.pausedNote}</p>
+            </> : <p className="mt-6 text-muted">{t("pilot.slaPending")}</p>}
           </div>
         </section>
 
         {/* FAQ */}
-        <section id="faq" className="scroll-mt-16 border-t border-white/[0.06] bg-abyss">
-          <div className={`${wrap} grid gap-12 py-24 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:py-32`}>
-            <SectionHead index="04" label={c.nav.faq} title={c.faq.title} />
-            <div className="divide-y divide-white/10 border-y border-white/10">
+        <section id="faq" className="scroll-mt-16 border-t border-border bg-surface">
+          <div className={`${wrap} grid gap-10 py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]`}>
+            <SectionHead eyebrow={c.nav.faq} title={c.faq.title} />
+            <div className="space-y-3">
               {faq.map((f) => (
-                <details key={f.q} className="group">
-                  <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-6 py-5 text-lg text-cloud [&::-webkit-details-marker]:hidden">
+                <details key={f.q} className="group rounded-xl border border-border bg-bg open:bg-surface open:shadow-sm">
+                  <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 px-5 py-3 text-base font-semibold sm:text-lg [&::-webkit-details-marker]:hidden">
                     {f.q}
-                    <Plus className="h-5 w-5 shrink-0 text-ash transition-transform duration-200 group-open:rotate-45" aria-hidden />
+                    <ChevronDown className="h-5 w-5 shrink-0 text-primary transition-transform group-open:rotate-180" aria-hidden />
                   </summary>
-                  <p className="max-w-2xl pb-6 pr-8 leading-relaxed font-light text-ash">{f.a}</p>
+                  <p className="px-5 pb-5 leading-relaxed text-muted">{f.a}</p>
                 </details>
               ))}
             </div>
@@ -247,32 +248,29 @@ export default function Landing() {
         </section>
 
         {/* Closing action */}
-        <section className={`${wrap} pb-24 lg:pb-32`}>
-          <div className="relative overflow-hidden rounded-[30px] bg-iris-deep px-7 py-16 sm:px-14 sm:py-20">
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_90%_at_100%_0%,rgb(221_144_216/0.45),transparent_60%),radial-gradient(60%_80%_at_0%_100%,rgb(0_179_221/0.25),transparent_60%)]" aria-hidden />
-            <div className="relative flex flex-col items-start gap-8 md:flex-row md:items-end md:justify-between">
-              <div className="max-w-2xl">
-                <h2 className="serif-display text-[clamp(2.25rem,5vw,3.75rem)] leading-[0.98] text-white">{c.cta.title}</h2>
-                <p className="mt-4 text-lg font-light text-white/75">{c.cta.body}</p>
-              </div>
-              <Link href={submitHref} className={`${primaryBtn} shrink-0`}>
-                {c.cta.button}
-                <ArrowRight className="size-4" aria-hidden />
-              </Link>
+        <section className="bg-sdu-navy text-white">
+          <div className={`${wrap} flex flex-col items-start gap-6 py-16 md:flex-row md:items-center md:justify-between`}>
+            <div>
+              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{c.cta.title}</h2>
+              <p className="mt-2 text-lg text-white/75">{c.cta.body}</p>
             </div>
+            <Link href={submitHref} className={`${onNavyBtn} shrink-0`}>
+              {c.cta.button}
+              <ArrowRight className="size-4" aria-hidden />
+            </Link>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-white/[0.06] bg-abyss">
-        <div className={`${wrap} grid gap-8 py-14 text-sm text-ash md:grid-cols-[auto_1fr_auto] md:items-start md:gap-14`}>
+      <footer className="border-t border-border bg-surface">
+        <div className={`${wrap} flex flex-col gap-4 py-10 text-sm text-muted md:flex-row md:items-center md:justify-between`}>
           <Logo />
-          <p className="max-w-md leading-relaxed">{c.footer.about}</p>
-          <div className="flex flex-col gap-2 md:items-end">
-            {service?.privacy_url && <a className="underline decoration-white/25 underline-offset-4 hover:text-white" href={service.privacy_url}>{t("pilot.dataInfo")}</a>}
-            {service?.data_contact && <a className="underline decoration-white/25 underline-offset-4 hover:text-white" href={`mailto:${service.data_contact}`}>{t("pilot.dataContact")}</a>}
-            <p className="mono-label text-fog">© {c.footer.rights}</p>
-          </div>
+          <p className="max-w-md">{c.footer.about}</p>
+          {(service?.privacy_url || service?.data_contact) && <div className="flex flex-col gap-2">
+            {service?.privacy_url && <a className="underline" href={service.privacy_url}>{t("pilot.dataInfo")}</a>}
+            {service?.data_contact && <a className="underline" href={`mailto:${service.data_contact}`}>{t("pilot.dataContact")}</a>}
+          </div>}
+          <p>© {c.footer.rights}</p>
         </div>
       </footer>
     </div>
