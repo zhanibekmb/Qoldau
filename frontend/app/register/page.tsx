@@ -10,7 +10,7 @@ import { Logo } from "@/components/Logo";
 import { Button, FieldError, Input, Label } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { api } from "@/lib/api";
-import { homeFor, SDU_STUDENT_EMAIL, useAuth, type RegisterResult } from "@/lib/auth";
+import { homeFor, LATIN_NAME, SDU_STUDENT_EMAIL, useAuth, type RegisterResult } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/types";
 
@@ -18,7 +18,10 @@ function RegisterForm() {
   const { register, user } = useAuth();
   const { t, lang, setLang } = useI18n();
   const router = useRouter();
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [nameError, setNameError] = useState("");
+  const [badName, setBadName] = useState<"first" | "last" | null>(null);
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState<RegisterResult>();
   const [resent, setResent] = useState(false);
@@ -34,6 +37,16 @@ function RegisterForm() {
     e.preventDefault();
     setError("");
     setEmailError("");
+    setNameError("");
+    const first = firstName.trim().replace(/\s+/g, " ");
+    const last = lastName.trim().replace(/\s+/g, " ");
+    if (!LATIN_NAME.test(first) || !LATIN_NAME.test(last)) {
+      const field = LATIN_NAME.test(first) ? "last" : "first";
+      setNameError(t("auth.nameInvalid"));
+      setBadName(field);
+      document.getElementById(`register-${field}`)?.focus();
+      return;
+    }
     const mail = email.trim().toLowerCase();
     if (!SDU_STUDENT_EMAIL.test(mail)) {
       setEmailError(t("auth.sduEmailInvalid"));
@@ -42,7 +55,7 @@ function RegisterForm() {
     }
     setBusy(true);
     try {
-      setSent(await register({ name: name.trim(), email: mail, language: lang }));
+      setSent(await register({ first_name: first, last_name: last, email: mail, language: lang }));
       setResent(false);
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0;
@@ -91,10 +104,21 @@ function RegisterForm() {
         <FieldError>{error}</FieldError>
         <Button type="button" variant="secondary" className="w-full" loading={busy} onClick={resend}>{t("auth.resend")}</Button>
       </div> : <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
-        <div>
-          <Label htmlFor="register-name">{t("auth.fullName")}</Label>
-          <Input id="register-name" autoComplete="name" required minLength={2} maxLength={120}
-            value={name} onChange={(e) => setName(e.target.value)} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="register-first">{t("auth.firstName")}</Label>
+            <Input id="register-first" autoComplete="given-name" placeholder="Aigerim" lang="en" required maxLength={60} invalid={badName === "first"}
+              aria-describedby="register-name-hint register-name-error"
+              value={firstName} onChange={(e) => { setFirstName(e.target.value); setNameError(""); setBadName(null); }} />
+          </div>
+          <div>
+            <Label htmlFor="register-last">{t("auth.lastName")}</Label>
+            <Input id="register-last" autoComplete="family-name" placeholder="Sultanova" lang="en" required maxLength={60} invalid={badName === "last"}
+              aria-describedby="register-name-hint register-name-error"
+              value={lastName} onChange={(e) => { setLastName(e.target.value); setNameError(""); setBadName(null); }} />
+          </div>
+          <p id="register-name-hint" className="-mt-2 text-xs text-muted sm:col-span-2">{t("auth.nameHint")}</p>
+          {nameError && <div className="-mt-3 sm:col-span-2"><FieldError id="register-name-error">{nameError}</FieldError></div>}
         </div>
         <div>
           <Label htmlFor="register-email">{t("auth.sduEmail")}</Label>
@@ -107,7 +131,7 @@ function RegisterForm() {
         </div>
         <FieldError>{error}</FieldError>
         <Button type="submit" className="w-full" loading={busy}
-          disabled={name.trim().length < 2 || !email.trim()}>
+          disabled={!firstName.trim() || !lastName.trim() || !email.trim()}>
           {t("auth.createAccount")}
         </Button>
       </form>}

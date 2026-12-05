@@ -6,7 +6,7 @@ from app.services import email_delivery
 
 API = "/api/v1/auth"
 EMAIL = "230107001@sdu.edu.kz"
-GOOD = {"name": "Aruzhan Student", "email": EMAIL, "language": "ru"}
+GOOD = {"first_name": "Aruzhan", "last_name": "Sultanova", "email": EMAIL, "language": "ru"}
 PASSWORD = "Strong-pass-123"
 
 
@@ -49,12 +49,21 @@ def test_registration_cannot_pick_role_and_name_is_required(client, db):
     assert _register(client, role="admin", unit_id=1).status_code == 201
     user = db.query(User).filter_by(email=EMAIL).one()
     assert user.role == "student" and user.unit_id is None
-    assert _register(client, email="230107002@sdu.edu.kz", name="   ").status_code == 422
+    for first, last in [("   ", "Ivanova"), ("Ai9", "Ivanova"), ("Aigеrim", "Ivanova"), ("<b>", "X"),
+                        ("Аружан", "Сұлтанова"), ("Aruzhan", "Сұлтанова"), ("A--b", "Ivanova")]:
+        r = _register(client, email="230107002@sdu.edu.kz", first_name=first, last_name=last)
+        assert r.status_code == 422, (first, last)
+
+
+def test_names_are_latin_with_hyphens_and_apostrophes(client, db):
+    assert _register(client, first_name=" Abu-Bakir ", last_name="Kurmanov").status_code == 201
+    assert db.query(User).filter_by(email=EMAIL).one().name == "Abu-Bakir Kurmanov"
+    assert _register(client, email="230107002@sdu.edu.kz", first_name="Anna Maria", last_name="O'Neil").status_code == 201
 
 
 def test_re_registering_unconfirmed_address_revokes_old_link(client, db):
     first = _register(client).json()["dev_verify_token"]
-    second = _register(client, name="Real Owner").json()["dev_verify_token"]
+    second = _register(client, first_name="Real", last_name="Owner").json()["dev_verify_token"]
     assert _verify(client, first).status_code == 400
     assert _verify(client, second).status_code == 200
     assert db.query(User).filter_by(email=EMAIL).one().name == "Real Owner"

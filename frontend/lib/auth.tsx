@@ -14,12 +14,15 @@ interface AuthCtx {
   logout: () => Promise<void>;
 }
 
-export interface RegisterData { name: string; email: string; language: string }
+export interface RegisterData { first_name: string; last_name: string; email: string; language: string }
 /** dev_verify_token is only returned by a local development API without SMTP. */
 export interface RegisterResult { message: string; email: string; dev_verify_token?: string | null }
 
 /** SDU student mailbox: 9-digit student ID @sdu.edu.kz (mirrors the backend RegisterIn check). */
 export const SDU_STUDENT_EMAIL = /^\d{9}@sdu\.edu\.kz$/i;
+
+/** A name part in Latin letters, as on the SDU student card (mirrors the backend NAME_PART). */
+export const LATIN_NAME = /^[A-Za-z]+(?:[ '’-][A-Za-z]+)*$/;
 
 interface TokenPair { access_token: string; refresh_token: string }
 

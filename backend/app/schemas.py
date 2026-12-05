@@ -51,25 +51,39 @@ class LoginIn(BaseModel):
 SDU_STUDENT_EMAIL = re.compile(r"^\d{9}@sdu\.edu\.kz$")
 
 
+# Names are written in Latin letters, as on the SDU student card: "Aigerim", "Abu-Bakir", "O'Neil", "Anna Maria".
+# Words may be joined by a single space, hyphen or apostrophe; digits, symbols and Cyrillic are rejected.
+NAME_PART = re.compile(r"^[A-Za-z]+(?:[ '’-][A-Za-z]+)*$")
+
+
+def _clean_name_part(v: str) -> str:
+    v = " ".join(v.split())
+    if not NAME_PART.fullmatch(v):
+        raise ValueError("Use Latin letters as on your student card; hyphen and apostrophe are allowed")
+    return v
+
+
 class RegisterIn(BaseModel):
-    name: str = Field(min_length=2, max_length=120)
+    first_name: str = Field(min_length=1, max_length=60)
+    last_name: str = Field(min_length=1, max_length=60)
     email: str = Field(max_length=160)
     language: LangT = "en"
 
-    @field_validator("name")
+    @field_validator("first_name", "last_name")
     @classmethod
-    def clean_name(cls, v: str) -> str:
-        v = " ".join(v.split())
-        if len(v) < 2:
-            raise ValueError("Enter your full name")
-        return v
+    def clean_name_part(cls, v: str) -> str:
+        return _clean_name_part(v)
+
+    @property
+    def name(self) -> str:
+        return f"{self.first_name} {self.last_name}"
 
     @field_validator("email")
     @classmethod
     def sdu_student_email(cls, v: str) -> str:
         v = v.strip().casefold()
         if not SDU_STUDENT_EMAIL.fullmatch(v):
-            raise ValueError("Use your SDU student email, e.g. 240103201@sdu.edu.kz")
+            raise ValueError("Use your SDU student email, e.g. 230107001@sdu.edu.kz")
         return v
 
 
