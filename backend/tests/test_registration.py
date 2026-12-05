@@ -118,3 +118,45 @@ def test_registration_is_rate_limited_per_ip(client, db, monkeypatch):
     monkeypatch.setattr(settings, "rate_limit_register_per_hour", 2)
     codes = [_register(client, email=f"23010700{i}@sdu.edu.kz").status_code for i in range(3)]
     assert codes == [201, 201, 429]
+
+
+def test_names_are_formatted_and_can_be_corrected_before_activation(client, db):
+    token = _register(client, first_name="  aIGERIM ", last_name="o'NEIL-SULTANOVA").json()["dev_verify_token"]
+    user = db.query(User).filter_by(email=EMAIL).one()
+    assert (user.first_name, user.last_name, user.name) == ("Aigerim", "O'Neil-Sultanova", "Aigerim O'Neil-Sultanova")
+
+    info = client.post(f"{API}/verify-email/info", json={"token": token})
+    assert info.status_code == 200
+    assert info.json() == {"email": EMAIL, "first_name": "Aigerim", "last_name": "O'Neil-Sultanova"}
+    assert client.post(f"{API}/verify-email/info", json={"token": "x" * 43}).status_code == 400
+
+    bad = client.post(f"{API}/verify-email", json={"token": token, "first_name": "Айгерим", "last_name": "X",
+                                                   "new_password": PASSWORD, "confirm_password": PASSWORD})
+    assert bad.status_code == 422
+    fixed = client.post(f"{API}/verify-email", json={"token": token, "first_name": "aigerim", "last_name": "sultanova",
+                                                     "new_password": PASSWORD, "confirm_password": PASSWORD})
+    assert fixed.status_code == 200
+    db.refresh(user)
+    assert user.name == "Aigerim Sultanova"
+    assert client.post(f"{API}/verify-email/info", json={"token": token}).status_code == 400  # link used
+
+
+def test_student_edits_profile_and_change_is_audited(client, db):
+    from app.models import AuditLog
+    token = _register(client).json()["dev_verify_token"]
+    headers = {"Authorization": f"Bearer {_verify(client, token).json()['access_token']}"}
+    r = client.patch(f"{API}/me", headers=headers, json={"first_name": "ARUZHAN", "last_name": "kassymova", "language": "kz"})
+    assert r.status_code == 200, r.text
+    assert (r.json()["name"], r.json()["first_name"], r.json()["language"]) == ("Aruzhan Kassymova", "Aruzhan", "kz")
+    entry = db.query(AuditLog).filter_by(entity="user", action="update").order_by(AuditLog.id.desc()).first()
+    assert entry.old["name"] == "Aruzhan Sultanova" and entry.new["name"] == "Aruzhan Kassymova"
+    assert client.patch(f"{API}/me", headers=headers, json={"first_name": "Only"}).status_code == 422
+    assert client.patch(f"{API}/me", headers=headers, json={"first_name": "A1", "last_name": "B"}).status_code == 422
+    assert client.patch(f"{API}/me", headers=headers, json={"email": "x@sdu.edu.kz"}).json()["email"] == EMAIL
+
+
+def test_staff_can_change_language_but_not_name(client, db):
+    from tests.conftest import login
+    headers = login(client, "agent1.it@qoldau.edu.kz")
+    assert client.patch(f"{API}/me", headers=headers, json={"language": "ru"}).json()["language"] == "ru"
+    assert client.patch(f"{API}/me", headers=headers, json={"first_name": "New", "last_name": "Name"}).status_code == 403

@@ -150,10 +150,11 @@ export function AppShell({ children, roles }: { children: React.ReactNode; roles
   );
   const account = (
     <div className="mt-auto flex items-center gap-2 border-t border-border pt-3">
-      <div className="min-w-0 flex-1 px-2 text-[13px] leading-tight">
+      <Link href="/profile" title={t("profile.title")}
+        className="min-w-0 flex-1 rounded-md px-2 py-1 text-[13px] leading-tight hover:bg-surface-2">
         <div className="truncate font-semibold">{user.name}</div>
-        <div className="truncate text-muted">{user.unit_name ?? user.role.replace("_", " ")}</div>
-      </div>
+        <div className="truncate text-muted">{t("profile.title")} · {user.unit_name ?? user.role.replace("_", " ")}</div>
+      </Link>
       {logoutBtn}
     </div>
   );

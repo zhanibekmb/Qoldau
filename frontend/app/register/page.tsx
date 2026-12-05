@@ -10,7 +10,7 @@ import { Logo } from "@/components/Logo";
 import { Button, FieldError, Input, Label } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { api } from "@/lib/api";
-import { homeFor, LATIN_NAME, SDU_STUDENT_EMAIL, useAuth, type RegisterResult } from "@/lib/auth";
+import { formatNamePart, homeFor, LATIN_NAME, SDU_STUDENT_EMAIL, useAuth, type RegisterResult } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import type { Lang } from "@/lib/types";
 
@@ -38,8 +38,10 @@ function RegisterForm() {
     setError("");
     setEmailError("");
     setNameError("");
-    const first = firstName.trim().replace(/\s+/g, " ");
-    const last = lastName.trim().replace(/\s+/g, " ");
+    const first = formatNamePart(firstName);
+    const last = formatNamePart(lastName);
+    setFirstName(first);
+    setLastName(last);
     if (!LATIN_NAME.test(first) || !LATIN_NAME.test(last)) {
       const field = LATIN_NAME.test(first) ? "last" : "first";
       setNameError(t("auth.nameInvalid"));
@@ -109,13 +111,15 @@ function RegisterForm() {
             <Label htmlFor="register-first">{t("auth.firstName")}</Label>
             <Input id="register-first" autoComplete="given-name" placeholder="Aigerim" lang="en" required maxLength={60} invalid={badName === "first"}
               aria-describedby="register-name-hint register-name-error"
-              value={firstName} onChange={(e) => { setFirstName(e.target.value); setNameError(""); setBadName(null); }} />
+              value={firstName} onBlur={() => setFirstName(formatNamePart(firstName))}
+              onChange={(e) => { setFirstName(e.target.value); setNameError(""); setBadName(null); }} />
           </div>
           <div>
             <Label htmlFor="register-last">{t("auth.lastName")}</Label>
             <Input id="register-last" autoComplete="family-name" placeholder="Sultanova" lang="en" required maxLength={60} invalid={badName === "last"}
               aria-describedby="register-name-hint register-name-error"
-              value={lastName} onChange={(e) => { setLastName(e.target.value); setNameError(""); setBadName(null); }} />
+              value={lastName} onBlur={() => setLastName(formatNamePart(lastName))}
+              onChange={(e) => { setLastName(e.target.value); setNameError(""); setBadName(null); }} />
           </div>
           <p id="register-name-hint" className="-mt-2 text-xs text-muted sm:col-span-2">{t("auth.nameHint")}</p>
           {nameError && <div className="-mt-3 sm:col-span-2"><FieldError id="register-name-error">{nameError}</FieldError></div>}
