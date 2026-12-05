@@ -86,6 +86,26 @@
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --font-sans: var(--font-qoldau), system-ui, sans-serif;
+  --font-display: var(--font-serif-display), Georgia, "Times New Roman", serif;
+  --font-mono: var(--font-mono-face), ui-monospace, monospace;
+}
+
+/* Landing "night gallery" palette: near-black canvas, colour only on category tiles and data. */
+@theme {
+  --color-iris: #847dff;
+  --color-iris-pale: #d1c9ff;
+  --color-iris-deep: #4b49aa;
+  --color-orchid: #dd90d8;
+  --color-periwinkle: #90b8f0;
+  --color-cyan-signal: #00b3dd;
+  --color-obsidian: #0f1011;
+  --color-abyss: #090a0b;
+  --color-graphite: #2e2e2e;
+  --color-steel: #3f4041;
+  --color-silver: #cacaca;
+  --color-fog: #6a6b6b;
+  --color-ash: #9f9fa0;
+  --color-cloud: #f5f5f7;
 }
 
 html,
@@ -98,6 +118,44 @@ body {
   font-family: var(--font-qoldau), system-ui, sans-serif;
   font-optical-sizing: auto;
   overflow-x: hidden;
+}
+
+/* The landing page is always dark, whatever theme the portal uses. */
+.landing {
+  --bg: #0f1011;
+  --surface: #161718;
+  --surface-2: #2e2e2e;
+  --border: rgb(255 255 255 / 0.1);
+  --text: #f5f5f7;
+  --muted: #9f9fa0;
+  --primary: #ffffff;
+  --primary-fg: #000000;
+  --ring: #ffffff;
+  color-scheme: dark;
+  background: var(--color-obsidian);
+  color: var(--text);
+}
+html:has(.landing),
+html:has(.landing) body {
+  background: #0f1011;
+}
+.serif-display {
+  font-family: var(--font-display);
+  font-weight: 300;
+  letter-spacing: -0.02em;
+}
+.mono-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 2;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.landing-glow {
+  background:
+    radial-gradient(60% 50% at 85% 10%, rgb(132 125 255 / 0.22), transparent 70%),
+    radial-gradient(40% 40% at 10% 90%, rgb(0 179 221 / 0.10), transparent 70%);
 }
 
 .display-type {

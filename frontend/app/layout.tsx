@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Noto_Serif_Display, Roboto_Mono } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import "./globals.css";
 
@@ -8,6 +8,23 @@ const inter = Inter({
   subsets: ["latin", "cyrillic", "cyrillic-ext"],
   axes: ["opsz"],
   display: "swap",
+});
+
+/* Landing page only: light high-contrast serif for display, mono for small uppercase labels. */
+const serifDisplay = Noto_Serif_Display({
+  variable: "--font-serif-display",
+  subsets: ["latin", "cyrillic", "cyrillic-ext"],
+  weight: ["300"],
+  display: "swap",
+  preload: false,
+});
+
+const mono = Roboto_Mono({
+  variable: "--font-mono-face",
+  subsets: ["latin", "cyrillic", "cyrillic-ext"],
+  weight: ["400", "500"],
+  display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -28,7 +45,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className={`${inter.variable} ${serifDisplay.variable} ${mono.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full">
         <Providers>{children}</Providers>
       </body>
