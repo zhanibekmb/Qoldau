@@ -1,0 +1,83 @@
+name: Seed demo database
+
+# Fills the public demo database (Neon) with the same sample data as local development:
+# 9 units, 61 users, 520+ requests, the knowledge base and two model versions.
+# Run it once after creating the database, and again to reset the demo before a usability session.
+# Needs the repository secret DEMO_DATABASE_URL = the Neon connection string.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type RESET to erase the demo database and load fresh sample data"
+        required: true
+
+jobs:
+  seed:
+    if: ${{ inputs.confirm == 'RESET' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: qoldau
+          POSTGRES_USER: qoldau
+          POSTGRES_PASSWORD: seed-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qoldau -d qoldau"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      QOLDAU_ENVIRONMENT: development
+      QOLDAU_DATABASE_URL: postgresql+psycopg://qoldau:seed-only-password@127.0.0.1:5432/qoldau
+      QOLDAU_SCHEDULER_ENABLED: "false"
+      QOLDAU_JOBS_INLINE: "true"
+      QOLDAU_MODEL_DIR: /tmp/qoldau-models
+      QOLDAU_UPLOAD_DIR: /tmp/qoldau-uploads
+      QOLDAU_EXPORT_DIR: /tmp/qoldau-exports
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend
+        run: pip install -r backend/requirements.txt
+      # Generating the data next to a local database takes about a minute;
+      # generating it directly over the internet would take tens of minutes.
+      - name: Generate sample data in a local database
+        working-directory: backend
+        run: python -m app.seed --demo
+      - name: Replace the demo database with the sample data
+        env:
+          TARGET_URL: ${{ secrets.DEMO_DATABASE_URL }}
+        run: |
+          test -n "$TARGET_URL" || { echo "Add the repository secret DEMO_DATABASE_URL first"; exit 1; }
+          TARGET_URL="${TARGET_URL/postgresql+psycopg:/postgresql:}"
+          docker run --rm --network host -e PGPASSWORD=seed-only-password postgres:17-alpine \
+            pg_dump -h 127.0.0.1 -U qoldau -d qoldau --no-owner --no-privileges > dump.sql
+          docker run --rm -i -e PGOPTIONS=--client-min-messages=warning postgres:17-alpine \
+            psql "$TARGET_URL" -v ON_ERROR_STOP=1 -q <<'SQL'
+          DO $$
+          DECLARE r record;
+          BEGIN
+            FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
+              EXECUTE 'DROP TABLE IF EXISTS public.' || quote_ident(r.tablename) || ' CASCADE';
+            END LOOP;
+            FOR r IN SELECT sequence_name FROM information_schema.sequences WHERE sequence_schema = 'public' LOOP
+              EXECUTE 'DROP SEQUENCE IF EXISTS public.' || quote_ident(r.sequence_name) || ' CASCADE';
+            END LOOP;
+            FOR r IN SELECT t.typname FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+                     WHERE n.nspname = 'public' AND t.typtype = 'e' LOOP
+              EXECUTE 'DROP TYPE IF EXISTS public.' || quote_ident(r.typname) || ' CASCADE';
+            END LOOP;
+          END $$;
+          SQL
+          docker run --rm -i postgres:17-alpine psql "$TARGET_URL" -v ON_ERROR_STOP=1 -q < dump.sql > /dev/null
+          docker run --rm postgres:17-alpine psql "$TARGET_URL" -At -c \
+            "SELECT count(*) || ' requests, ' || (SELECT count(*) FROM users) || ' users' FROM requests"

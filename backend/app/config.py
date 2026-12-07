@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import EmailStr, Field, model_validator
+from pydantic import EmailStr, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -84,6 +84,16 @@ class Settings(BaseSettings):
     rate_limit_retrain_per_hour: int = 2
     # Only these peers may supply X-Forwarded-For. Leave empty without a trusted reverse proxy.
     trusted_proxy_cidrs: list[str] = []
+
+    @field_validator("database_url")
+    @classmethod
+    def use_psycopg_driver(cls, v: str) -> str:
+        # Hosted PostgreSQL (Neon, Render, Heroku) hands out postgres:// or postgresql:// URLs;
+        # SQLAlchemy needs the psycopg 3 driver named explicitly.
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+psycopg://" + v[len(prefix):]
+        return v
 
     @property
     def effective_attachment_mode(self) -> str:
