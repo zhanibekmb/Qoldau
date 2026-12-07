@@ -54,6 +54,12 @@ An existing database is upgraded in place by Alembic migrations when running `py
 
 **Docker:** `docker compose up --build` starts PostgreSQL, the API (it migrates and seeds on first start) and the web app.
 
+## Public demo
+
+The demo runs on free hosting: the web app on Vercel, the API on Render (`render.yaml`) and PostgreSQL on Neon,
+filled by the **Seed demo database** GitHub Action. Setup takes about 20 minutes; see
+[docs/DEPLOY_DEMO.md](docs/DEPLOY_DEMO.md). It holds sample data only. The pilot uses `compose.production.yml`.
+
 ## Tests and model evaluation
 
 ```bash

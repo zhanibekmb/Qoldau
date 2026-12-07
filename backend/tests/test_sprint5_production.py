@@ -24,6 +24,15 @@ def test_production_rejects_insecure_defaults():
                     cors_origins=["https://qoldau.example.org"]).environment == "production"
 
 
+def test_hosted_postgres_urls_use_psycopg_driver():
+    # Neon and Render give postgres:// or postgresql:// URLs; they are accepted as pasted.
+    for url in ("postgresql://u:p@db.example.org/qoldau?sslmode=require", "postgres://u:p@db.example.org/qoldau"):
+        settings = Settings(environment="production", secret_key="x" * 32, database_url=url,
+                            cors_origins=["https://qoldau.example.org"])
+        assert settings.database_url.startswith("postgresql+psycopg://u:p@db.example.org/qoldau")
+    assert Settings(database_url="sqlite:///local.db").database_url == "sqlite:///local.db"
+
+
 def test_readiness_checks_database(client):
     assert client.get("/api/ready").json() == {"status": "ready"}
 

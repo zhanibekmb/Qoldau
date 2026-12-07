@@ -1,0 +1,28 @@
+# Render Blueprint for the public demo of Qoldau (course defence and usability tests).
+# Back end only: the Next.js front end runs on Vercel and the database on Neon.
+# Step-by-step instructions: docs/DEPLOY_DEMO.md
+services:
+  - type: web
+    name: qoldau-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: ./start-render.sh
+    healthCheckPath: /api/health
+    envVars:
+      # Demo profile: seeded sample data, attachments without a virus scanner and e-mail confirmation
+      # without SMTP (Render's free plan blocks outbound SMTP). Never store real student data here.
+      - key: QOLDAU_ENVIRONMENT
+        value: development
+      - key: QOLDAU_DATABASE_URL
+        sync: false # paste the Neon connection string as it is
+      - key: QOLDAU_SECRET_KEY
+        generateValue: true
+      - key: QOLDAU_CORS_ORIGINS
+        sync: false # e.g. ["https://qoldau-sdu.vercel.app"]
+      - key: QOLDAU_EMAIL_PORTAL_URL
+        sync: false # e.g. https://qoldau-sdu.vercel.app/login
