@@ -322,3 +322,30 @@ def test_retention_inspection_and_targeted_purge(client, db, monkeypatch, tmp_pa
     assert db.query(Attachment).filter_by(request_id=case).count() == 0
     assert not (settings.upload_dir / case).exists()
     assert not (settings.export_dir / "test.xlsx").exists()
+
+
+def test_status_change_emails_sdu_student_through_brevo(client, db, monkeypatch):
+    settings = get_settings()
+    student = login(client, STUDENT)
+    request_id = _submit(client, student)
+    agent = login(client, AGENT)
+    db.query(User).filter_by(email=STUDENT).one().email = "pilot.student@sdu.edu.kz"
+    db.query(EmailOutbox).delete()
+    db.commit()
+    monkeypatch.setattr(settings, "brevo_api_key", "xkeysib-test")
+    monkeypatch.setattr(settings, "smtp_from", "qoldau.demo@gmail.com")
+    monkeypatch.setattr(settings, "email_portal_url", "https://portal.example.org/login")
+    calls = []
+
+    class Ok:
+        status_code, text = 201, "{}"
+
+    monkeypatch.setattr(email_delivery.httpx, "post", lambda url, json, **_: calls.append(json) or Ok())
+    res = client.patch(f"{API}/requests/{request_id}/status", headers=agent, json={"status": Status.IN_PROGRESS})
+    assert res.status_code == 200, res.text
+    email_delivery.deliver_job()
+    db.expire_all()
+    mail = db.query(EmailOutbox).filter_by(to="pilot.student@sdu.edu.kz").one()
+    assert mail.status == "sent" and [c["to"] for c in calls] == [[{"email": "pilot.student@sdu.edu.kz"}]]
+    assert "https://portal.example.org/login" in calls[0]["textContent"]
+    assert any(n["type"] == "status_changed" for n in client.get(f"{API}/notifications", headers=student).json())
