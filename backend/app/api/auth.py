@@ -70,12 +70,12 @@ def login(body: schemas.LoginIn, db: Session = Depends(get_db)):
 
 
 def _send_verification(db: Session, user: User) -> str | None:
-    """Queue the confirmation email. In local development without SMTP, return the token instead."""
+    """Queue the confirmation email. The development/demo profile also returns a link token, so the
+    "local demo" link on the page keeps working even when the email is slow or lands in spam."""
     settings = get_settings()
     invalidate_verifications(db, user.id)
-    if settings.smtp_host:
+    if settings.email_enabled:
         queue_verification_email(db, user)
-        return None
     if settings.environment == "development":
         return issue_verification_token(db, user)
     return None
@@ -188,7 +188,7 @@ def request_password_reset(body: schemas.PasswordResetRequestIn, request: Reques
             return RESET_ACCEPTED
 
     user = db.query(User).filter(User.email == email).first()
-    if not user or not user.is_active or not _is_sdu_email(user.email) or not settings.smtp_host:
+    if not user or not user.is_active or not _is_sdu_email(user.email) or not settings.email_enabled:
         return RESET_ACCEPTED
 
     invalidate_password_resets(db, user.id)

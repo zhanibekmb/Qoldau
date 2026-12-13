@@ -49,8 +49,8 @@ def queue_email(db: Session, user: User, *, subject: str | None = None, body: st
     if include_portal_url and s.email_portal_url:
         body += f"\n\n{s.email_portal_url}\n"
     db.add(EmailOutbox(user_id=user.id, kind=kind, to=user.email, subject=subject, body=body,
-                       status="queued" if s.smtp_host else "logged",
-                       next_attempt_at=utcnow() if s.smtp_host else None))
+                       status="queued" if s.email_enabled else "logged",
+                       next_attempt_at=utcnow() if s.email_enabled else None))
 
 
 def queue_password_reset_email(db: Session, user: User) -> None:

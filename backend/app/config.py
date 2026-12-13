@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: EmailStr | None = None
+    smtp_from_name: str = "Qoldau"
+    # Brevo's HTTPS email API (port 443). Used instead of SMTP when set, because hosts such as Render's
+    # free plan block outbound SMTP ports. The sender (QOLDAU_SMTP_FROM) must be verified in Brevo.
+    brevo_api_key: str = ""
     email_portal_url: str = ""
     email_job_seconds: int = Field(default=20, ge=1)
     email_max_attempts: int = Field(default=6, ge=1, le=20)
@@ -101,6 +105,10 @@ class Settings(BaseSettings):
             return self.attachment_mode
         return "development" if self.environment == "development" else "disabled"
 
+    @property
+    def email_enabled(self) -> bool:
+        return bool(self.smtp_host or self.brevo_api_key)
+
     @model_validator(mode="after")
     def validate_production(self):
         if self.environment not in ("development", "production"):
@@ -118,8 +126,8 @@ class Settings(BaseSettings):
             raise ValueError("ClamAV mode requires QOLDAU_CLAMAV_HOST")
         if bool(self.smtp_user) != bool(self.smtp_password):
             raise ValueError("Configure both SMTP username and password for authenticated delivery")
-        if self.smtp_host and (not self.email_portal_url or not self.smtp_from):
-            raise ValueError("SMTP requires QOLDAU_EMAIL_PORTAL_URL and QOLDAU_SMTP_FROM")
+        if self.email_enabled and (not self.email_portal_url or not self.smtp_from):
+            raise ValueError("Email delivery requires QOLDAU_EMAIL_PORTAL_URL and QOLDAU_SMTP_FROM")
         for name, value in (("email portal", self.email_portal_url), ("privacy link", self.pilot_privacy_url)):
             if value:
                 url = urlsplit(value)

@@ -91,16 +91,68 @@ def test_confirmation_email_is_sent_through_smtp_outbox(client, db, monkeypatch)
     monkeypatch.setattr(email_delivery, "_send", lambda row, _, body=None: sent.append(body or row.body))
 
     r = _register(client)
-    assert r.status_code == 201 and r.json()["dev_verify_token"] is None
+    assert r.status_code == 201
+    page_token = r.json()["dev_verify_token"]  # the demo profile keeps the on-page link too
     queued = db.query(EmailOutbox).filter_by(to=EMAIL, kind="email_verification").one()
-    assert "{{VERIFY_URL}}" in queued.body and db.query(EmailVerificationToken).count() == 0
+    assert "{{VERIFY_URL}}" in queued.body and db.query(EmailVerificationToken).count() == 1
 
     email_delivery.deliver_job(limit=5)
     db.refresh(queued)
     assert queued.status == "sent"
     match = re.search(r"http://127\.0\.0\.1:3000/verify-email\?token=([A-Za-z0-9_-]+)", sent[0])
-    assert match and match.group(1) not in queued.body
+    assert match and match.group(1) not in queued.body and match.group(1) != page_token
     assert _verify(client, match.group(1)).status_code == 200
+    assert _verify(client, page_token).status_code == 400  # confirming once closes every other link
+
+
+def test_production_does_not_return_the_link(client, db, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "smtp_host", "relay.test")
+    r = _register(client)
+    assert r.status_code == 201 and r.json()["dev_verify_token"] is None
+
+
+class _Response:
+    def __init__(self, status_code):
+        self.status_code, self.text = status_code, "{}"
+
+
+def test_confirmation_email_goes_through_brevo_https_api(client, db, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "brevo_api_key", "xkeysib-test")
+    monkeypatch.setattr(settings, "smtp_from", "qoldau.demo@gmail.com")
+    monkeypatch.setattr(settings, "email_portal_url", "https://qoldau.test/login")
+    calls = []
+
+    def fake_post(url, json, headers, timeout):
+        calls.append((url, json, headers))
+        return _Response(201)
+
+    monkeypatch.setattr(email_delivery.httpx, "post", fake_post)
+    _register(client)
+    email_delivery.deliver_job(limit=5)
+    queued = db.query(EmailOutbox).filter_by(to=EMAIL, kind="email_verification").one()
+    db.refresh(queued)
+    assert queued.status == "sent" and len(calls) == 1
+    url, payload, headers = calls[0]
+    assert url == email_delivery.BREVO_URL and headers["api-key"] == "xkeysib-test"
+    assert payload["to"] == [{"email": EMAIL}] and payload["sender"]["email"] == "qoldau.demo@gmail.com"
+    token = re.search(r"https://qoldau\.test/verify-email\?token=([A-Za-z0-9_-]+)", payload["textContent"]).group(1)
+    assert _verify(client, token).status_code == 200
+
+
+def test_brevo_rejection_is_recorded_without_retry(client, db, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "brevo_api_key", "xkeysib-bad")
+    monkeypatch.setattr(settings, "smtp_from", "qoldau.demo@gmail.com")
+    monkeypatch.setattr(settings, "email_portal_url", "https://qoldau.test/login")
+    monkeypatch.setattr(email_delivery.httpx, "post", lambda *a, **k: _Response(401))
+    _register(client)
+    email_delivery.deliver_job(limit=5)
+    queued = db.query(EmailOutbox).filter_by(to=EMAIL, kind="email_verification").one()
+    db.refresh(queued)
+    assert queued.status == "failed" and queued.last_error == "api_401"
 
 
 def test_resend_is_generic(client, db):

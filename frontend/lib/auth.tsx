@@ -16,7 +16,7 @@ interface AuthCtx {
 }
 
 export interface RegisterData { first_name: string; last_name: string; email: string; language: string }
-/** dev_verify_token is only returned by a local development API without SMTP. */
+/** dev_verify_token is only returned by the development/demo API profile, never in production. */
 export interface RegisterResult { message: string; email: string; dev_verify_token?: string | null }
 
 /** SDU student mailbox: 9-digit student ID @sdu.edu.kz (mirrors the backend RegisterIn check). */

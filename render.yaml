@@ -14,8 +14,9 @@ services:
     dockerCommand: ./start-render.sh
     healthCheckPath: /api/health
     envVars:
-      # Demo profile: seeded sample data, attachments without a virus scanner and e-mail confirmation
-      # without SMTP (Render's free plan blocks outbound SMTP). Never store real student data here.
+      # Demo profile: seeded sample data and attachments without a virus scanner. Never store real student data here.
+      # Render's free plan blocks outbound SMTP, so e-mail goes through Brevo's HTTPS API (port 443).
+      # The page still shows a demo confirmation link next to the e-mail.
       - key: QOLDAU_ENVIRONMENT
         value: development
       - key: QOLDAU_DATABASE_URL
@@ -26,3 +27,7 @@ services:
         sync: false # e.g. ["https://qoldau-sdu.vercel.app"]
       - key: QOLDAU_EMAIL_PORTAL_URL
         sync: false # e.g. https://qoldau-sdu.vercel.app/login
+      - key: QOLDAU_BREVO_API_KEY
+        sync: false # Brevo > SMTP & API > API keys (starts with xkeysib-)
+      - key: QOLDAU_SMTP_FROM
+        sync: false # the sender address verified in Brevo > Senders
