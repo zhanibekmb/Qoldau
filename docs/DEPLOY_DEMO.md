@@ -13,8 +13,9 @@ The API cannot run on Vercel. Vercel functions do not keep WebSocket connections
 would not work. The SLA timers (APScheduler) also need a process that keeps running.
 
 **This is a demo, not the pilot.** The API runs in the development profile. It uses sample data with the public demo
-password `Qoldau123!`. Attachments are accepted without a virus scan. Registration opens the confirmation step directly,
-because Render's free plan blocks outbound e-mail. Never enter real student data. The pilot uses
+password `Qoldau123!`. Attachments are accepted without a virus scan. Registration sends the confirmation e-mail
+through Brevo's HTTPS API (Render's free plan blocks SMTP ports), and the page also shows a demo confirmation link.
+Never enter real student data. The pilot uses
 `compose.production.yml` on a university server, as described in [SPRINT5_DEPLOY.md](SPRINT5_DEPLOY.md).
 
 ## 1. Database: Neon (5 min)
@@ -46,6 +47,13 @@ Run the same workflow again whenever you want to reset the demo, for example bef
    | `QOLDAU_DATABASE_URL` | the Neon connection string |
    | `QOLDAU_CORS_ORIGINS` | `["https://qoldau-sdu.vercel.app"]` |
    | `QOLDAU_EMAIL_PORTAL_URL` | `https://qoldau-sdu.vercel.app/login` |
+
+   Optional, for real confirmation e-mails (see "E-mail through Brevo" below):
+
+   | Variable | Value |
+   |---|---|
+   | `QOLDAU_BREVO_API_KEY` | the Brevo API key (`xkeysib-…`) |
+   | `QOLDAU_SMTP_FROM` | the sender address verified in Brevo |
 
 3. Apply. The first build takes about 5 minutes. Then open `https://qoldau-api.onrender.com/api/ready`; it should
    return `{"status":"ready"}`. If Render added a suffix to the name, use the address shown on the service page.
@@ -84,3 +92,18 @@ Submit a request as the student and watch it appear on the IT agent's board in a
   When the API starts, `app.ml.restore_demo_artifacts` puts back the model version files from the shipped classifier,
   so rollback on the AI Models page keeps working.
 - Vercel and Render redeploy automatically when `main` changes.
+
+## E-mail through Brevo
+
+Render's free plan blocks outbound SMTP (ports 25, 465 and 587), so `smtp.gmail.com` and similar relays time out there.
+The API can send through Brevo's HTTPS API instead (free plan: 300 e-mails a day, no own domain needed).
+
+1. Create a free account at [brevo.com](https://www.brevo.com).
+2. **Senders, Domains & Dedicated IPs → Senders → Add a sender**: enter the address mail should come from (for example
+   your Gmail) and confirm it from the code Brevo sends there.
+3. **SMTP & API → API keys → Generate a new API key**, copy it (it starts with `xkeysib-`).
+4. On Render, **Environment**: add `QOLDAU_BREVO_API_KEY` and `QOLDAU_SMTP_FROM` (the verified sender), then
+   **Save, rebuild and deploy**. Leave `QOLDAU_SMTP_HOST` empty or remove it.
+
+Mail from a Gmail sender through Brevo can land in Spam or Junk at first; ask testers to check there. Failures are
+logged on Render as `Brevo rejected outbox_id=… status=…`.

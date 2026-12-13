@@ -1,4 +1,4 @@
-"""Retryable SMTP delivery using leases shared by application workers."""
+"""Retryable email delivery (SMTP or Brevo's HTTPS API) using leases shared by application workers."""
 import hashlib
 import logging
 import smtplib
@@ -11,6 +11,7 @@ from email.message import EmailMessage
 from email.utils import formatdate
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
+import httpx
 from sqlalchemy import select, update
 
 from ..config import Settings, get_settings
@@ -22,9 +23,40 @@ log = logging.getLogger(__name__)
 LEASE = timedelta(minutes=10)
 RESET_LIFETIME = timedelta(minutes=15)
 RESET_MARKER = "{{RESET_URL}}"
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
+
+
+class EmailApiError(Exception):
+    """The HTTPS email API answered with an error status."""
+
+    def __init__(self, status_code: int):
+        super().__init__(f"email API returned HTTP {status_code}")
+        self.status_code = status_code
+
+
+def _send_brevo(row: EmailOutbox, settings: Settings, body: str) -> None:
+    payload = {
+        "sender": {"name": settings.smtp_from_name, "email": str(settings.smtp_from)},
+        "to": [{"email": row.to}],
+        "subject": row.subject,
+        "textContent": body,
+        "headers": {"X-Qoldau-Outbox": str(row.id)},
+    }
+    try:
+        response = httpx.post(BREVO_URL, json=payload, timeout=15,
+                              headers={"api-key": settings.brevo_api_key, "accept": "application/json"})
+    except httpx.TransportError as exc:
+        raise OSError(str(exc)) from exc
+    if response.status_code >= 300:
+        log.warning("Brevo rejected outbox_id=%s status=%s body=%s", row.id, response.status_code,
+                    response.text[:300])
+        raise EmailApiError(response.status_code)
 
 
 def _send(row: EmailOutbox, settings: Settings, body: str | None = None) -> None:
+    if settings.brevo_api_key:
+        _send_brevo(row, settings, body if body is not None else row.body)
+        return
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = settings.smtp_from, row.to, row.subject
     msg["Date"] = formatdate(row.created_at.replace(tzinfo=timezone.utc).timestamp(), usegmt=True)
@@ -44,6 +76,9 @@ def _send(row: EmailOutbox, settings: Settings, body: str | None = None) -> None
 
 
 def _failure(exc: Exception) -> tuple[str, bool]:
+    if isinstance(exc, EmailApiError):
+        code = exc.status_code
+        return f"api_{code}", code == 429 or code >= 500
     if isinstance(exc, smtplib.SMTPRecipientsRefused):
         code = next(iter(exc.recipients.values()))[0]
     elif isinstance(exc, smtplib.SMTPResponseException):
@@ -117,7 +152,8 @@ def _verify_email_body(row: EmailOutbox, settings: Settings) -> tuple[str | None
         if not user or not user.is_active or user.email_verified_at is not None \
                 or user.email.casefold() != row.to.casefold():
             return None, None
-        token = issue_verification_token(db, user)
+        # The demo profile also shows the link on the page; keep that one valid next to the emailed one.
+        token = issue_verification_token(db, user, revoke_others=settings.environment != "development")
         db.commit()
     return row.body.replace(VERIFY_MARKER, _portal_link(settings, "verify-email", token)), hash_token(token)
 
@@ -138,7 +174,7 @@ def _revoke_reset_token(token_hash: str) -> None:
 
 def deliver_job(limit: int = 20) -> None:
     settings = get_settings()
-    if not settings.smtp_host:
+    if not settings.email_enabled:
         return
     for _ in range(limit):
         row = _claim(settings)
@@ -168,7 +204,7 @@ def deliver_job(limit: int = 20) -> None:
                         raise ValueError("verify_email_unavailable")
                 _send(row, settings, body) if body is not None else _send(row, settings)
                 values["sent_at"] = utcnow()
-            except (OSError, ValueError) as exc:
+            except (OSError, ValueError, EmailApiError) as exc:
                 if reset_token_hash:
                     _revoke_reset_token(reset_token_hash)
                 if verify_token_hash:

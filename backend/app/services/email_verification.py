@@ -31,12 +31,13 @@ def invalidate_verifications(db: Session, user_id: int) -> None:
         synchronize_session=False)
 
 
-def issue_verification_token(db: Session, user: User) -> str:
-    """Create a fresh token (revoking older ones) and return the raw value. The caller commits."""
+def issue_verification_token(db: Session, user: User, *, revoke_others: bool = True) -> str:
+    """Create a fresh token (revoking older ones unless told not to) and return the raw value. The caller commits."""
     now = utcnow()
-    db.query(EmailVerificationToken).filter(EmailVerificationToken.user_id == user.id,
-                                            EmailVerificationToken.used_at.is_(None)).update(
-        {EmailVerificationToken.used_at: now}, synchronize_session=False)
+    if revoke_others:
+        db.query(EmailVerificationToken).filter(EmailVerificationToken.user_id == user.id,
+                                                EmailVerificationToken.used_at.is_(None)).update(
+            {EmailVerificationToken.used_at: now}, synchronize_session=False)
     token = secrets.token_urlsafe(32)
     db.add(EmailVerificationToken(user_id=user.id, token_hash=hash_token(token), created_at=now,
                                   expires_at=now + VERIFY_LIFETIME))

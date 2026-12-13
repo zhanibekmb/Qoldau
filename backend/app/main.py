@@ -48,7 +48,7 @@ async def lifespan(app: FastAPI):
         scheduler = BackgroundScheduler(timezone="UTC")
         scheduler.add_job(sla_job, "interval", seconds=settings.sla_job_seconds, id="sla", max_instances=1,
                           coalesce=True)
-        if settings.smtp_host:
+        if settings.email_enabled:
             scheduler.add_job(email_delivery.deliver_job, "interval", seconds=settings.email_job_seconds,
                               id="email_delivery", max_instances=1, coalesce=True)
         # Other workers activate / roll back models by polling the registry (no downtime, < 1 min).
