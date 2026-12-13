@@ -41,9 +41,9 @@ test("issued pilot account must change its password before opening a deep link",
 });
 
 const copy = {
-  en: { signIn: "Sign in", success: "Request submitted!", next: "Next step", view: "View request" },
-  ru: { signIn: "Войти", success: "Обращение отправлено!", next: "Следующий шаг", view: "Открыть обращение" },
-  kz: { signIn: "Кіру", success: "Өтініш жіберілді!", next: "Келесі қадам", view: "Өтінішті ашу" },
+  en: { signIn: "Sign in", submit: "Submit request", success: "Request submitted!", next: "Next step", view: "View request" },
+  ru: { signIn: "Войти", submit: "Отправить", success: "Обращение отправлено!", next: "Следующий шаг", view: "Открыть обращение" },
+  kz: { signIn: "Кіру", submit: "Жіберу", success: "Өтініш жіберілді!", next: "Келесі қадам", view: "Өтінішті ашу" },
 };
 
 for (const [index, [lang, theme, width]] of ([
@@ -70,14 +70,14 @@ for (const [index, [lang, theme, width]] of ([
     await expect(page.locator("#subject")).toBeVisible();
     await expect(page.locator("html")).toHaveClass(theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b).*$/);
     await expect(page.locator("input[type=file]")).toHaveCount(0);
-    await page.getByRole("button", { name: "Submit request", exact: true }).click();
+    await page.getByRole("button", { name: text.submit, exact: true }).click();
     await expect(page.locator("#category")).toBeFocused();
 
     await page.locator("#category").selectOption("auto");
     const subject = `Pilot ${lang} ${theme} ${Date.now()}`;
     await page.locator("#subject").fill(subject);
     await page.locator("#description").fill("My campus Wi-Fi does not connect and my university email account is locked.");
-    await page.getByRole("button", { name: "Submit request", exact: true }).click();
+    await page.getByRole("button", { name: text.submit, exact: true }).click();
     const dialog = page.getByRole("dialog", { name: text.success });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText(/REQ-\d{4}-\d+/)).toBeVisible();
@@ -86,7 +86,8 @@ for (const [index, [lang, theme, width]] of ([
     await checkWidth(page);
     await dialog.getByRole("link", { name: text.view }).click();
     await expect(page.getByRole("heading", { name: subject })).toBeVisible();
-    await expect(page.getByText(text.next, { exact: true })).toBeVisible();
+    // The request page also keeps a hidden copy of the block in the DOM; check the one the student sees.
+    await expect(page.getByText(text.next, { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(page.locator("input[type=file]")).toHaveCount(0);
     await checkWidth(page);
   });
